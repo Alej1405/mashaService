@@ -13,14 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Cloudflare y proxies: leer X-Forwarded-Proto para detectar HTTPS correctamente
-        $middleware->trustProxies(
-            at: '*',
-            headers: \Illuminate\Http\Request::HEADER_X_FORWARDED_FOR
-                | \Illuminate\Http\Request::HEADER_X_FORWARDED_HOST
-                | \Illuminate\Http\Request::HEADER_X_FORWARDED_PORT
-                | \Illuminate\Http\Request::HEADER_X_FORWARDED_PROTO
-        );
+        // Sin trustProxies: nginx ya entrega la IP real (realip con los rangos de
+        // Cloudflare) y termina el HTTPS. Con at: '*' cualquiera podía dictar el
+        // dominio de los enlaces con X-Forwarded-Host (probado 2026-11-21).
 
         // Detectar teléfonos y redirigir al portal móvil
         $middleware->web(append: [
