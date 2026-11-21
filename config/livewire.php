@@ -69,7 +69,9 @@ return [
         // sin esta regla cualquiera podía dejar un .php en livewire-tmp (ataque del 2026-11-20).
         'rules' => ['required', 'file', 'max:12288', 'archivo_sin_codigo'],
         'directory' => null,   // Example: 'tmp'                      | Default: 'livewire-tmp'
-        'middleware' => null,  // Example: 'throttle:5,1'             | Default: 'throttle:60,1'
+        // Con valor, Livewire reemplaza su throttle por defecto: por eso va explícito.
+        // SubidaSoloConSesion: sin sesión en un panel no hay subida (401).
+        'middleware' => ['throttle:60,1', \App\Http\Middleware\SubidaSoloConSesion::class],
         'preview_mimes' => [   // Supported file types for temporary pre-signed file URLs...
             'png', 'gif', 'bmp', 'svg', 'wav', 'mp4',
             'mov', 'avi', 'wmv', 'mp3', 'm4a',
