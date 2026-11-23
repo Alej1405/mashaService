@@ -148,16 +148,19 @@ class ProductionOrderResource extends Resource
                                     return new HtmlString('<p class="text-sm text-gray-400">Selecciona una presentación e ingresa la cantidad para ver la fórmula escalada.</p>');
                                 }
 
-                                $presentation = ProductPresentation::with('formulaLines.inventoryItem', 'formulaLines.measurementUnit')->find($presentationId);
-                                if (!$presentation || $presentation->formulaLines->isEmpty()) {
-                                    return new HtmlString('<p class="text-sm text-gray-400">Esta presentación no tiene fórmula definida.</p>');
+                                $presentation = ProductPresentation::find($presentationId);
+                                $lineas       = $presentation?->lineasReceta() ?? collect();
+                                $aviso        = $presentation ? \App\Modules\Produccion\Services\RecetaPresentacion::aviso($presentation) : null;
+                                $avisoHtml    = $aviso ? "<p class='text-sm text-amber-600 mb-2'>⚠ " . e($aviso) . '</p>' : '';
+                                if ($lineas->isEmpty()) {
+                                    return new HtmlString($avisoHtml . '<p class="text-sm text-gray-400">Esta presentación no tiene fórmula definida.</p>');
                                 }
 
                                 $lote = max((float) $presentation->cantidad_minima_produccion, 0.0001);
                                 $fmt  = fn (float $n): string => rtrim(rtrim(number_format($n, 4), '0'), '.');
 
                                 $rows = '';
-                                foreach ($presentation->formulaLines as $line) {
+                                foreach ($lineas as $line) {
                                     if (!$line->inventory_item_id) continue;
                                     $nombre       = $line->inventoryItem?->nombre ?? '—';
                                     $unidad       = $line->measurementUnit?->abreviatura ?? '';
@@ -172,7 +175,7 @@ class ProductionOrderResource extends Resource
                                 }
 
                                 return new HtmlString("
-                                    <div class='overflow-x-auto'>
+                                    <div class='overflow-x-auto'>{$avisoHtml}
                                         <p class='text-xs text-gray-400 mb-2'>Lote base: {$fmt($lote)} u. → Producir: {$fmt($cantidad)} u. (factor: " . $fmt($cantidad / $lote) . "×)</p>
                                         <table class='w-full'>
                                             <thead>
@@ -256,13 +259,13 @@ class ProductionOrderResource extends Resource
 
         if (!$presentationId || $cantidad <= 0) return;
 
-        $presentation = ProductPresentation::with('formulaLines.inventoryItem')->find($presentationId);
+        $presentation = ProductPresentation::find($presentationId);
         if (!$presentation) return;
 
         $lote = max((float) $presentation->cantidad_minima_produccion, 0.0001);
 
         $materials = [];
-        foreach ($presentation->formulaLines as $line) {
+        foreach ($presentation->lineasReceta() as $line) {
             if (!$line->inventory_item_id) continue;
 
             $cantidadEscalada = round(((float) $line->cantidad * $cantidad) / $lote, 6);

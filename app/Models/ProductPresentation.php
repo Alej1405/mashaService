@@ -105,6 +105,15 @@ class ProductPresentation extends Model
         return $this->hasMany(ProductFormulaLine::class, 'presentation_id');
     }
 
+    /**
+     * Receta completa para producir o costear: envase + receta del diseño
+     * escalada a esta presentación, todo por lote. Ver RecetaPresentacion.
+     */
+    public function lineasReceta(): \Illuminate\Support\Collection
+    {
+        return \App\Modules\Produccion\Services\RecetaPresentacion::lineas($this);
+    }
+
     public function measurementUnit(): BelongsTo
     {
         return $this->belongsTo(MeasurementUnit::class);

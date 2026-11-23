@@ -520,11 +520,15 @@ class ProductDesignResource extends Resource
                                             foreach ($presentations as $pKey => $pres) {
                                                 $pIdx++;
                                                 $presNombre    = $pres['nombre'] ?? ('Presentación ' . $pIdx);
-                                                $costoMat      = self::costoLote($pres['formulaLines'] ?? []);
+                                                // Envase + receta del diseño escalada, por lote: la misma regla que producción.
                                                 $lote          = max((float) ($pres['cantidad_minima_produccion'] ?? 1), 0.0001);
-                                                $base          = (float) ($get('cantidad_base') ?? 0);
-                                                $receta        = $base > 0 ? self::costoLote($get('formulaLines') ?? []) / $base * (float) ($pres['capacidad'] ?? 0) : 0;
-                                                $matPorUnidad  = $costoMat / $lote + $receta;
+                                                $lineasLote    = \App\Modules\Produccion\Services\RecetaPresentacion::lineasFormulario(
+                                                    $pres,
+                                                    $get('formulaLines') ?? [],
+                                                    (float) ($get('cantidad_base') ?? 0),
+                                                    $get('unidad_base_id') ? (int) $get('unidad_base_id') : null,
+                                                );
+                                                $matPorUnidad  = self::costoLote($lineasLote) / $lote;
                                                 $costoTotal    = $matPorUnidad + $porUnidadTotal;
                                                 $rows .= "<tr class='border-t border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-800'>
                                                     <td class='py-2 pr-4 text-sm font-semibold' colspan='2'>" . e($presNombre) . " — Costo Total / Unidad</td>
@@ -916,7 +920,7 @@ class ProductDesignResource extends Resource
             $pres            = $item->presentation;
             $capacidadPres   = max((float) ($pres?->capacidad ?? 1), 0.000001);
             $factorEfectivo  = $factor * $capacidadPres;
-            $costo           = ($precioCompra / $factorEfectivo) * $qty;
+            $costo           = $item->precioCompraPorUnidadStock() * $qty;
             $presLabel       = $pres?->nombre ?? 'presentación';
             $detalle         = "\${$precioCompra}/{$presLabel} ÷ {$factorEfectivo} × {$qty} {$suLabel}";
         } elseif ($item->purchase_unit_id && $unitId == $item->purchase_unit_id) {
@@ -925,7 +929,7 @@ class ProductDesignResource extends Resource
             $detalle = "\${$precioCompra} × {$qty} {$puLabel}";
         } else {
             // Sin presentación, fórmula en unidad de stock → dividir por factor
-            $costo   = ($precioCompra / $factor) * $qty;
+            $costo   = $item->precioCompraPorUnidadStock() * $qty;
             $detalle = "\${$precioCompra} ÷ {$factor} × {$qty} {$suLabel}";
         }
 

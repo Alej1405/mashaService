@@ -191,7 +191,7 @@ class ProduccionPage extends Page
                                 $html .= '<th style="text-align:right;padding:0.3rem 0.6rem;font-size:0.71rem;color:#64748b;font-weight:600;">Faltante</th>';
                                 $html .= '</tr></thead><tbody>';
 
-                                foreach ($presentation->formulaLines as $line) {
+                                foreach ($presentation->lineasReceta() as $line) {
                                     $item = $line->inventoryItem;
                                     if (!$item) continue;
 
@@ -274,7 +274,7 @@ class ProduccionPage extends Page
 
                     // Calcular faltantes para esta etapa (siempre, no solo cuando se solicita compra)
                     $faltantes = [];
-                    foreach ($presentation->formulaLines as $line) {
+                    foreach ($presentation->lineasReceta() as $line) {
                         $item = $line->inventoryItem;
                         if (!$item) continue;
                         $cantNec = $this->cantNecesariaStock($line, $cantEtapa, $lote, $item);
@@ -351,7 +351,7 @@ class ProduccionPage extends Page
                         'notas'                   => $descripcion . ($notasEtapa ? " · {$notasEtapa}" : ''),
                     ]);
 
-                    foreach ($presentation->formulaLines as $line) {
+                    foreach ($presentation->lineasReceta() as $line) {
                         $item = $line->inventoryItem;
                         if (!$item) continue;
                         $cantNec = $this->cantNecesariaStock($line, $cantEtapa, $lote, $item);
@@ -494,9 +494,13 @@ class ProduccionPage extends Page
 
     private function calcularAnalisisStock(?ProductPresentation $presentation, float $totalUnidades): array
     {
-        if (!$presentation || $presentation->formulaLines->isEmpty()) {
+        $lineas = $presentation?->lineasReceta() ?? collect();
+        $aviso  = $presentation ? \App\Modules\Produccion\Services\RecetaPresentacion::aviso($presentation) : null;
+        $avisoHtml = $aviso ? '<p style="font-size:0.8rem;color:#b45309;background:#fffbeb;padding:0.5rem 0.75rem;border-radius:0.375rem;margin-bottom:0.75rem;">⚠ ' . e($aviso) . '</p>' : '';
+
+        if ($lineas->isEmpty()) {
             return [
-                '<p style="color:#9ca3af;text-align:center;padding:1rem;">Sin fórmula definida para esta presentación.</p>',
+                $avisoHtml . '<p style="color:#9ca3af;text-align:center;padding:1rem;">Sin fórmula definida para esta presentación.</p>',
                 1,
             ];
         }
@@ -505,7 +509,7 @@ class ProduccionPage extends Page
         $minUnitsCubiertas = PHP_INT_MAX;
         $hayFaltantes      = false;
 
-        $html  = '<div style="margin-bottom:1rem;">';
+        $html  = '<div style="margin-bottom:1rem;">' . $avisoHtml;
         $html .= '<p style="font-size:0.8rem;color:#6b7280;margin-bottom:0.75rem;">Análisis de stock para producir <strong>' . number_format($totalUnidades, 0) . ' unidades</strong> de <em>' . e($presentation->nombre) . '</em>:</p>';
         $html .= '<table style="width:100%;border-collapse:collapse;font-size:0.82rem;">';
         $html .= '<thead><tr style="background:#f1f5f9;">';
@@ -516,7 +520,7 @@ class ProduccionPage extends Page
         $html .= '<th style="text-align:right;padding:0.4rem 0.75rem;color:#475569;font-weight:600;">Cubre</th>';
         $html .= '</tr></thead><tbody>';
 
-        foreach ($presentation->formulaLines as $line) {
+        foreach ($lineas as $line) {
             $item = $line->inventoryItem;
             if (!$item) continue;
 

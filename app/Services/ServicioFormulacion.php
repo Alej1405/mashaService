@@ -156,13 +156,15 @@ class ServicioFormulacion
     {
         return InventoryItem::withoutGlobalScopes()
             ->where('empresa_id', $empresaId)
+            ->with('presentation')
             ->get()
             ->map(fn (InventoryItem $i) => [
                 'id'              => $i->id,
                 'nombre'          => $i->nombre,
                 'tipo'            => $i->type,
                 'unidad_id'       => $i->measurement_unit_id,
-                'costo_unitario'  => (float) ($i->costo_promedio > 0 ? $i->costo_promedio : ($i->purchase_price ?? 0)),
+                // Por unidad del kardex: el precio de compra viene por litro o por kilo.
+                'costo_unitario'  => (float) ($i->costo_promedio > 0 ? $i->costo_promedio : $i->precioCompraPorUnidadStock()),
                 'presentacion_id' => $i->product_presentation_id,
             ])->all();
     }
@@ -179,14 +181,15 @@ class ServicioFormulacion
         $empresaId = $presentacion->productDesign->empresa_id;
 
         return ProductPresentation::whereHas('productDesign', fn ($q) => $q->where('empresa_id', $empresaId))
-            ->with('formulaLines')
+            ->with('formulaLines', 'productDesign.formulaLines')
             ->get()
             ->map(fn (ProductPresentation $p) => [
                 'presentacion_id' => $p->id,
                 'nombre'          => $p->nombre,
                 'rendimiento'     => (float) ($p->cantidad_minima_produccion ?: 1),
                 'unidad_id'       => $p->measurement_unit_id,
-                'lineas'          => $p->formulaLines->map(fn (ProductFormulaLine $l) => [
+                // Envase + receta del diseño escalada: lo que de verdad lleva la presentación.
+                'lineas'          => $p->lineasReceta()->map(fn (ProductFormulaLine $l) => [
                     'item_id'          => $l->inventory_item_id,
                     'cantidad'         => (float) $l->cantidad,
                     'unidad_id'        => $l->measurement_unit_id,

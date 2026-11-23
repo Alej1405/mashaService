@@ -31,7 +31,7 @@ class ConsolidacionSemielaborados
         $demanda = []; // item_id => cantidad (en la unidad del ítem)
 
         foreach ($pedidos as $pedido) {
-            $pedido->loadMissing('orderItems.product.productPresentation.formulaLines.inventoryItem');
+            $pedido->loadMissing('orderItems.product.productPresentation');
 
             foreach ($pedido->orderItems as $item) {
                 $pres = $item->product?->productPresentation;
@@ -42,7 +42,8 @@ class ConsolidacionSemielaborados
                 $lote      = max((float) $pres->cantidad_minima_produccion, 0.0001);
                 $cantidad  = (float) $item->cantidad;
 
-                foreach ($pres->formulaLines as $line) {
+                // Receta completa: un semielaborado suele estar en la receta del diseño, no en el envase.
+                foreach ($pres->lineasReceta() as $line) {
                     $insumo = $line->inventoryItem;
                     if (! $insumo || $insumo->type !== 'materia_prima_procesada') {
                         continue;
@@ -98,13 +99,14 @@ class ConsolidacionSemielaborados
     /** Lo que la receta del semielaborado consume para preparar $cantidad. */
     private function consumoReceta(?ProductPresentation $pres, float $cantidad): array
     {
-        if (! $pres || $pres->formulaLines->isEmpty()) {
+        $lineas = $pres?->lineasReceta() ?? collect();
+        if ($lineas->isEmpty()) {
             return [];
         }
 
         $lote = max((float) $pres->cantidad_minima_produccion, 0.0001);
 
-        return $pres->formulaLines
+        return $lineas
             ->filter(fn ($l) => $l->inventoryItem)
             ->map(fn ($l) => [
                 'nombre'   => $l->inventoryItem->nombre,

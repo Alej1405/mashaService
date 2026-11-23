@@ -114,6 +114,26 @@ class InventoryItem extends Model
         return $this->hasMany(InventoryItemFile::class);
     }
 
+    /**
+     * El precio de compra llevado a la unidad del kardex.
+     *
+     * `purchase_price` es por unidad de compra (el litro, el kilo) o, si el ítem
+     * se compra en una presentación, por presentación (el bidón de 20 l). El
+     * kardex cuenta en su unidad (ml, g), así que se divide por el factor y, si
+     * hay presentación, también por su capacidad. Macerado a $10 el litro con
+     * kardex en ml: $0,01 el ml, no $10.
+     */
+    public function precioCompraPorUnidadStock(): float
+    {
+        $factor = max((float) ($this->conversion_factor ?? 1), 0.000001);
+
+        if ($this->presentation_id) {
+            $factor *= max((float) ($this->presentation?->capacidad ?? 1), 0.000001);
+        }
+
+        return (float) $this->purchase_price / $factor;
+    }
+
     public function getStockBajoAttribute(): bool
     {
         return $this->stock_actual <= $this->stock_minimo;
