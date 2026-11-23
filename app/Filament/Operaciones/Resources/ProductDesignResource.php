@@ -8,6 +8,7 @@ use App\Models\ProductPresentation;
 use App\Models\MeasurementUnit;
 use App\Models\ProductDesign;
 use App\Models\StoreCategory;
+use App\Modules\Produccion\Services\EnlaceTienda;
 use Filament\Facades\Filament;
 use Filament\Forms\Set;
 use Filament\Forms\Components\Repeater;
@@ -68,6 +69,33 @@ class ProductDesignResource extends Resource
                     Tab::make('Información General')
                         ->icon('heroicon-o-information-circle')
                         ->schema([
+                            // El producto ya existe en la tienda (Pinteño) y ahora se diseña:
+                            // se elige aquí y su primera presentación queda enlazada a él.
+                            Select::make('_producto_tienda')
+                                ->label('Producto de la tienda sin diseño')
+                                ->helperText('Si el producto ya se vende en la tienda, elígelo: el diseño se enlaza a él. Vacío = producto nuevo.')
+                                ->options(fn () => EnlaceTienda::opciones(Filament::getTenant()->id))
+                                ->searchable()
+                                ->dehydrated(false)
+                                ->live()
+                                ->afterStateUpdated(function ($state, Set $set, callable $get) {
+                                    if (! $state) {
+                                        return;
+                                    }
+                                    $nombre = \App\Models\StoreProduct::withoutGlobalScopes()->find($state)?->nombre;
+                                    if (blank($get('nombre'))) {
+                                        $set('nombre', $nombre);
+                                    }
+                                    if (empty($get('presentations'))) {
+                                        $set('presentations', [(string) \Illuminate\Support\Str::uuid() => [
+                                            'nombre' => $nombre, 'store_product_id' => $state,
+                                            'cantidad_minima_produccion' => 1, 'activa' => true, 'formulaLines' => [],
+                                        ]]);
+                                    }
+                                })
+                                ->visible(fn (string $operation) => $operation === 'create'
+                                    && \App\Helpers\PlanHelper::hasModule('tienda'))
+                                ->columnSpanFull(),
                             TextInput::make('nombre')
                                 ->label('Nombre del Producto')
                                 ->required()
@@ -166,6 +194,23 @@ class ProductDesignResource extends Resource
                                         ->helperText('El mismo nombre del producto en el SRI: así se llama en el inventario y en la tienda.')
                                         ->required()
                                         ->placeholder('MARACUYA LITRO')
+                                        ->columnSpan(2),
+                                    // Una presentación = un producto de la tienda. Vacío: se crea uno, sin publicar.
+                                    Select::make('store_product_id')
+                                        ->label('Producto en la tienda')
+                                        ->placeholder('Crear uno nuevo (sin publicar)')
+                                        ->options(fn (?ProductPresentation $record) => EnlaceTienda::opciones(
+                                            Filament::getTenant()->id,
+                                            $record?->storeProduct?->id,
+                                        ))
+                                        ->searchable()
+                                        ->dehydrated(false)
+                                        ->loadStateFromRelationshipsUsing(fn (Select $component, ?ProductPresentation $record) =>
+                                            $component->state($record?->storeProduct?->id))
+                                        ->saveRelationshipsUsing(fn (?ProductPresentation $record, $state) => $record
+                                            ? EnlaceTienda::enlazar($record, $state ? (int) $state : null)
+                                            : null)
+                                        ->visible(fn () => \App\Helpers\PlanHelper::hasModule('tienda'))
                                         ->columnSpan(2),
                                     TextInput::make('codigo_sri')
                                         ->label('Código del SRI')
