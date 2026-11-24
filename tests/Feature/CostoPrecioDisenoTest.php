@@ -56,7 +56,6 @@ class CostoPrecioDisenoTest extends TestCase
             'cantidad_base' => 1, 'unidad_base_id' => $this->u['l'],          // receta para 1 litro
             'num_personas' => 2, 'costo_mano_obra_persona' => 600, 'capacidad_instalada_mensual' => 1000,
         ]);
-        $diseno->indirectCosts()->create(['tipo' => 'arriendo', 'descripcion' => 'Arriendo', 'monto_mensual' => 300, 'frecuencia' => 'mensual']);
         // La receta pide 0,34 l de macerado (unidad de compra) por litro.
         ProductFormulaLine::create(['product_design_id' => $diseno->id, 'inventory_item_id' => $macerado->id,
             'cantidad' => 0.34, 'measurement_unit_id' => $this->u['l']]);
@@ -79,9 +78,10 @@ class CostoPrecioDisenoTest extends TestCase
         $this->assertEquals(255.0, $insumos['Macerado']['cantidad']);
         $this->assertEquals(0.02, $insumos['Macerado']['costo_unitario']);
         $this->assertEquals(1.5, $insumos['Botella']['costo_unitario']);
-        $this->assertEquals(1000.0, $q['capacidad_normal_mensual']);
-        $this->assertEquals(['personas' => 2.0, 'costo_mensual_persona' => 600.0], $q['mano_de_obra']);
-        $this->assertSame('Arriendo', $q['indirectos'][0]['nombre']);
+        // El costo del producto es solo su materia prima.
+        $this->assertNull($q['mano_de_obra']);
+        $this->assertNull($q['capacidad_normal_mensual']);
+        $this->assertSame([], $q['indirectos']);
         $this->assertEquals(15.0, $q['precio']['iva_porcentaje']);
     }
 
@@ -92,12 +92,12 @@ class CostoPrecioDisenoTest extends TestCase
             $this->markTestSkipped('el servicio de costos no está configurado en este entorno');
         }
 
-        // El cliente paga 13,80 con IVA → 12,00 sin IVA; costo 8,10 → margen (12 − 8,10) / 12 = 32,5 %
+        // El cliente paga 13,80 con IVA → 12,00 sin IVA; costo 6,60 → margen (12 − 6,60) / 12 = 45 %
         app(PrecioPresentacion::class)->guardar($this->p750->fresh(), null, 13.80, true);
 
         $p = $this->p750->fresh();
         $this->assertEquals(13.80, (float) $p->pvp_estimado);
-        $this->assertEquals(32.5, (float) $p->margen_objetivo);
+        $this->assertEquals(45.0, (float) $p->margen_objetivo);
         $this->assertNull($p->costo_estandar);   // el costo no se copia: se lee del kardex cada vez
         $this->assertEquals(13.80, (float) StoreProduct::withoutGlobalScopes()
             ->where('product_presentation_id', $p->id)->value('precio_venta'));
@@ -112,9 +112,9 @@ class CostoPrecioDisenoTest extends TestCase
 
         $ida = $servicio->recalcular($this->p750->fresh(), 'margen', 30, null, true);
         $this->assertTrue($ida['ok'], $ida['error'] ?? '');
-        // costo = 255 × 0,02 + 1,50 + 1200/1000 + 300/1000 = 8,10 → sin IVA 8,10/0,70 = 11,57 → con IVA 13,31
-        $this->assertEquals(8.1, $ida['resultado']['costo_unitario']['total']);
-        $this->assertEquals(13.31, $ida['pvp']);
+        // costo = 255 × 0,02 + 1,50 = 6,60 (solo materia prima) → sin IVA 6,60/0,70 = 9,43 → con IVA 10,84
+        $this->assertEquals(6.6, $ida['resultado']['costo_unitario']['total']);
+        $this->assertEquals(10.84, $ida['pvp']);
 
         $vuelta = $servicio->recalcular($this->p750->fresh(), 'pvp', null, $ida['pvp'], true);
         $this->assertEqualsWithDelta(30, $vuelta['margen'], 0.05);
@@ -131,7 +131,7 @@ class CostoPrecioDisenoTest extends TestCase
 
         $p = $this->p750->fresh();
         $this->assertEquals(12.00, (float) $p->pvp_estimado);
-        $this->assertEquals(32.5, (float) $p->margen_objetivo);
+        $this->assertEquals(45.0, (float) $p->margen_objetivo);
         $this->assertEquals(13.80, (float) StoreProduct::withoutGlobalScopes()
             ->where('product_presentation_id', $p->id)->value('precio_venta'));
     }

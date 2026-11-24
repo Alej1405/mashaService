@@ -75,7 +75,7 @@ class ServicioCostos
     /** Lo que se le manda al servicio: todo por lote y en unidades del kardex. */
     public function peticion(ProductPresentation $presentacion, array $precio): array
     {
-        $presentacion->loadMissing('productDesign.indirectCosts');
+        $presentacion->loadMissing('productDesign');
         $diseno = $presentacion->productDesign;
 
         $insumos = $presentacion->lineasReceta()
@@ -92,16 +92,11 @@ class ServicioCostos
         return [
             'insumos'                  => $insumos,
             'lote'                     => max((float) $presentacion->cantidad_minima_produccion, 0.0001),
-            'mano_de_obra'             => [
-                'personas'              => (float) ($diseno->num_personas ?? 0),
-                'costo_mensual_persona' => (float) ($diseno->costo_mano_obra_persona ?? 0),
-            ],
-            'indirectos'               => $diseno->indirectCosts->map(fn ($c) => [
-                'nombre'     => $c->descripcion ?: $c->tipo,
-                'monto'      => (float) $c->monto_mensual,
-                'frecuencia' => $c->frecuencia ?: 'mensual',
-            ])->values()->all(),
-            'capacidad_normal_mensual' => (float) ($diseno->capacidad_instalada_mensual ?? 0),
+            // El costo del producto es solo su materia prima: mano de obra, inversiones y
+            // costos fijos se llevan desde otra parte, no en el diseño.
+            'mano_de_obra'             => null,
+            'indirectos'               => [],
+            'capacidad_normal_mensual' => null,
             'precio'                   => [
                 'modo'              => $precio['modo'],
                 'margen_porcentaje' => $precio['modo'] === 'margen' ? (float) ($precio['margen'] ?? 0) : null,
