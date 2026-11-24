@@ -413,16 +413,20 @@ class ProductDesignResource extends Resource
                                         ->addable(false)->deletable(false)->reorderable(false)
                                         ->afterStateHydrated(function (Repeater $component, ?ProductDesign $record) {
                                             $filas = [];
+                                            $incluyeIva = (bool) $record?->pvp_incluye_iva;
                                             foreach ($record?->presentations ?? [] as $p) {
                                                 $fila = ['presentacion_id' => $p->id, 'nombre' => $p->nombre,
                                                     'margen' => $p->margen_objetivo !== null ? (float) $p->margen_objetivo : null,
-                                                    'pvp' => $p->pvp_estimado > 0 ? (float) $p->pvp_estimado : null, '_resultado' => null];
-                                                // Al abrir: el PVP guardado es el final (con IVA) y manda.
+                                                    // El PVP guardado está en la base del diseño (con o sin IVA), tal como se escribió.
+                                                    'pvp' => $p->pvp_estimado > 0 ? (float) $p->pvp_estimado : null,
+                                                    // Si la receta da cero, el costo estándar guardado es el que se puso a mano.
+                                                    'costo_manual' => $p->costo_estandar > 0 ? (float) $p->costo_estandar : null,
+                                                    '_resultado' => null];
                                                 $modo = $fila['pvp'] ? 'pvp' : 'margen';
                                                 // Al abrir solo se muestra el costo y el desglose: no se inventa un PVP
                                                 // que nadie escribió (si no, se guardaría sin tocarlo).
                                                 $sinPvp = $fila['pvp'] === null;
-                                                self::recalcularPrecio($modo, $fila, true, function (string $campo, $valor) use (&$fila, $sinPvp) {
+                                                self::recalcularPrecio($modo, $fila, $incluyeIva, function (string $campo, $valor) use (&$fila, $sinPvp) {
                                                     if (! ($sinPvp && $campo === 'pvp')) {
                                                         $fila[$campo] = $valor;
                                                     }
@@ -438,19 +442,30 @@ class ProductDesignResource extends Resource
                                                 ->label(fn (callable $get) => $get('nombre'))
                                                 ->content(fn (callable $get) => self::htmlCosto($get('_resultado')))
                                                 ->columnSpanFull(),
+                                            TextInput::make('costo_manual')
+                                                ->label('Costo por unidad (a mano)')
+                                                ->helperText('Los insumos de la receta no tienen costo registrado: escríbelo aquí.')
+                                                ->numeric()->prefix('$')->minValue(0)
+                                                ->visible(fn (callable $get) => (float) ($get('_resultado.costo_unitario.total') ?? 0) == 0.0
+                                                    || ($get('_resultado.costo_unitario.manual') ?? false))
+                                                ->live(onBlur: true)
+                                                ->afterStateUpdated(fn (callable $get, Set $set) => self::recalcularPrecio(
+                                                    filled($get('margen')) ? 'margen' : 'pvp',
+                                                    ['presentacion_id' => $get('presentacion_id'), 'margen' => $get('margen'), 'pvp' => $get('pvp'), 'costo_manual' => $get('costo_manual')],
+                                                    (bool) $get('../../pvp_incluye_iva'), fn (string $c, $v) => $set($c, $v))),
                                             TextInput::make('margen')
                                                 ->label('Margen')
                                                 ->numeric()->suffix('%')->minValue(0)->maxValue(99.99)
                                                 ->live(onBlur: true)
                                                 ->afterStateUpdated(fn (callable $get, Set $set) => self::recalcularPrecio('margen',
-                                                    ['presentacion_id' => $get('presentacion_id'), 'margen' => $get('margen'), 'pvp' => $get('pvp')],
+                                                    ['presentacion_id' => $get('presentacion_id'), 'margen' => $get('margen'), 'pvp' => $get('pvp'), 'costo_manual' => $get('costo_manual')],
                                                     (bool) $get('../../pvp_incluye_iva'), fn (string $c, $v) => $set($c, $v))),
                                             TextInput::make('pvp')
                                                 ->label(fn (callable $get) => $get('../../pvp_incluye_iva') ? 'PVP (con IVA)' : 'PVP (sin IVA)')
                                                 ->numeric()->prefix('$')->minValue(0)
                                                 ->live(onBlur: true)
                                                 ->afterStateUpdated(fn (callable $get, Set $set) => self::recalcularPrecio('pvp',
-                                                    ['presentacion_id' => $get('presentacion_id'), 'margen' => $get('margen'), 'pvp' => $get('pvp')],
+                                                    ['presentacion_id' => $get('presentacion_id'), 'margen' => $get('margen'), 'pvp' => $get('pvp'), 'costo_manual' => $get('costo_manual')],
                                                     (bool) $get('../../pvp_incluye_iva'), fn (string $c, $v) => $set($c, $v))),
                                             \Filament\Forms\Components\Placeholder::make('_desglose')
                                                 ->label('Desglose')
@@ -1469,7 +1484,8 @@ class ProductDesignResource extends Resource
             $margen = 0.0;          // solo el costo
         }
 
-        $r = app(\App\Modules\Produccion\Services\PrecioPresentacion::class)->recalcular($p, $modo, $margen, $pvp, $incluyeIva);
+        $manual = isset($fila['costo_manual']) && $fila['costo_manual'] !== '' ? (float) $fila['costo_manual'] : null;
+        $r = app(\App\Modules\Produccion\Services\PrecioPresentacion::class)->recalcular($p, $modo, $margen, $pvp, $incluyeIva, $manual);
         if (! $r['ok']) {
             $poner('_resultado', ['error' => $r['error']]);
             return;
@@ -1496,6 +1512,7 @@ class ProductDesignResource extends Resource
 
         return new \Illuminate\Support\HtmlString(
             "<div class='text-sm'>Costo por unidad: <strong>{$f($c['total'])}</strong>"
+            . (($c['manual'] ?? false) ? ' <span class="text-xs text-blue-600">(a mano)</span>' : '')
             . " <span class='text-gray-500'>= materia prima {$f($c['materia_prima'])} + mano de obra {$f($c['mano_de_obra'])} + indirectos {$f($c['indirectos'])}</span></div>"
             . ($avisos ? "<ul class='text-xs text-amber-600 mt-1 list-disc ml-4'>{$avisos}</ul>" : '')
         );

@@ -39,7 +39,8 @@ class EditProductDesign extends EditRecord
                 $servicio->guardar($p,
                     isset($fila['margen']) && $fila['margen'] !== '' ? (float) $fila['margen'] : null,
                     isset($fila['pvp']) && $fila['pvp'] !== '' ? (float) $fila['pvp'] : null,
-                    $incluyeIva);
+                    $incluyeIva,
+                    isset($fila['costo_manual']) && $fila['costo_manual'] !== '' ? (float) $fila['costo_manual'] : null);
             }
         }
     }

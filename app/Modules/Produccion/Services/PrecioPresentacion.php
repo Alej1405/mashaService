@@ -21,10 +21,10 @@ class PrecioPresentacion
      *
      * @return array{ok: bool, margen?: float, pvp?: float, resultado?: array, error?: string}
      */
-    public function recalcular(ProductPresentation $p, string $modo, ?float $margen, ?float $pvp, bool $incluyeIva): array
+    public function recalcular(ProductPresentation $p, string $modo, ?float $margen, ?float $pvp, bool $incluyeIva, ?float $costoManual = null): array
     {
         $r = $this->costos->calcular($p, [
-            'modo' => $modo, 'margen' => $margen, 'pvp' => $pvp, 'incluye_iva' => $incluyeIva,
+            'modo' => $modo, 'margen' => $margen, 'pvp' => $pvp, 'incluye_iva' => $incluyeIva, 'costo_manual' => $costoManual,
         ]);
         if (! $r['ok'] || empty($r['precio'])) {
             return ['ok' => false, 'error' => $r['error'] ?? 'Sin precio.'];
@@ -39,19 +39,22 @@ class PrecioPresentacion
         ];
     }
 
-    /** Guarda margen y PVP final (con IVA) en la presentación y en su producto de la tienda. */
-    public function guardar(ProductPresentation $p, ?float $margen, ?float $pvp, bool $incluyeIva): void
+    /**
+     * Guarda en la presentación el PVP tal como se escribió (con o sin IVA según el
+     * diseño), el margen y el costo; a la tienda baja el precio final, con IVA.
+     */
+    public function guardar(ProductPresentation $p, ?float $margen, ?float $pvp, bool $incluyeIva, ?float $costoManual = null): void
     {
         if ($pvp === null || $pvp <= 0) {
             return;
         }
 
-        $r = $this->recalcular($p, 'pvp', null, $pvp, $incluyeIva);
+        $r = $this->recalcular($p, 'pvp', null, $pvp, $incluyeIva, $costoManual);
         $pvpFinal = $r['ok'] ? (float) $r['resultado']['precio']['pvp_con_iva'] : $pvp;
 
         $p->updateQuietly([
             'margen_objetivo' => $r['ok'] ? $r['margen'] : $margen,
-            'pvp_estimado'    => $pvpFinal,
+            'pvp_estimado'    => $pvp,
             'costo_estandar'  => $r['ok'] ? (float) $r['resultado']['costo_unitario']['total'] : $p->costo_estandar,
             'costo_calculado_en' => $r['ok'] ? now() : $p->costo_calculado_en,
         ]);

@@ -12,7 +12,6 @@ use App\Models\StoreProduct;
 use App\Modules\Produccion\Services\PrecioPresentacion;
 use App\Services\ServicioCostos;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -88,14 +87,12 @@ class CostoPrecioDisenoTest extends TestCase
 
     public function test_guardar_deja_el_pvp_final_en_la_presentacion_y_en_la_tienda(): void
     {
-        config(['services.costos.url' => 'https://costos.prueba', 'services.costos.token' => 't']);
-        Http::fake(['costos.prueba/*' => Http::response([
-            'costo_unitario' => ['materia_prima' => 6.6, 'mano_de_obra' => 1.2, 'indirectos' => 0.3, 'total' => 8.1],
-            'lineas' => [], 'avisos' => [],
-            'precio' => ['costo_unitario' => 8.1, 'pvp_sin_iva' => 12.0, 'iva' => 1.8, 'pvp_con_iva' => 13.8,
-                         'utilidad_unitaria' => 3.9, 'margen_porcentaje' => 32.5],
-        ])]);
+        // Contra el servicio real del laboratorio, nunca contra una respuesta inventada.
+        if (! app(ServicioCostos::class)->configurado()) {
+            $this->markTestSkipped('el servicio de costos no está configurado en este entorno');
+        }
 
+        // El cliente paga 13,80 con IVA → 12,00 sin IVA; costo 8,10 → margen (12 − 8,10) / 12 = 32,5 %
         app(PrecioPresentacion::class)->guardar($this->p750->fresh(), null, 13.80, true);
 
         $p = $this->p750->fresh();
@@ -121,5 +118,52 @@ class CostoPrecioDisenoTest extends TestCase
 
         $vuelta = $servicio->recalcular($this->p750->fresh(), 'pvp', null, $ida['pvp'], true);
         $this->assertEqualsWithDelta(30, $vuelta['margen'], 0.05);
+    }
+
+    public function test_sin_iva_el_pvp_se_guarda_como_se_escribio_y_la_tienda_recibe_el_final(): void
+    {
+        if (! app(ServicioCostos::class)->configurado()) {
+            $this->markTestSkipped('el servicio de costos no está configurado en este entorno');
+        }
+
+        // Se escribe 12,00 sin IVA: el desglose suma el 15 % y el cliente paga 13,80.
+        app(PrecioPresentacion::class)->guardar($this->p750->fresh(), null, 12.00, false);
+
+        $p = $this->p750->fresh();
+        $this->assertEquals(12.00, (float) $p->pvp_estimado);
+        $this->assertEquals(32.5, (float) $p->margen_objetivo);
+        $this->assertEquals(13.80, (float) StoreProduct::withoutGlobalScopes()
+            ->where('product_presentation_id', $p->id)->value('precio_venta'));
+    }
+
+    public function test_si_los_insumos_no_tienen_costo_manda_el_costo_escrito_a_mano(): void
+    {
+        if (! app(ServicioCostos::class)->configurado()) {
+            $this->markTestSkipped('el servicio de costos no está configurado en este entorno');
+        }
+
+        // Una presentación con un insumo sin costo y sin mano de obra ni indirectos.
+        $diseno = ProductDesign::create(['empresa_id' => $this->empresa->id, 'nombre' => 'Mezcla sin costos', 'activo' => true]);
+        $leche = InventoryItem::withoutGlobalScopes()->create([
+            'empresa_id' => $this->empresa->id, 'nombre' => 'Leche sin costo', 'codigo' => 'L' . uniqid(),
+            'type' => 'materia_prima', 'measurement_unit_id' => $this->u['u'], 'costo_promedio' => 0, 'purchase_price' => 0,
+            'stock_actual' => 0, 'activo' => true,
+        ]);
+        $p = ProductPresentation::create(['product_design_id' => $diseno->id, 'nombre' => 'Mezcla 4 kg',
+            'activa' => true, 'cantidad_minima_produccion' => 1]);
+        ProductFormulaLine::create(['presentation_id' => $p->id, 'inventory_item_id' => $leche->id, 'cantidad' => 1]);
+
+        $servicio = app(PrecioPresentacion::class);
+        $sinCosto = $servicio->recalcular($p->fresh(), 'margen', 90, null, false);
+        $this->assertEquals(0.0, (float) $sinCosto['resultado']['costo_unitario']['total']);
+
+        // Costo a mano $2 y margen 90 %: 2 / 0,10 = 20,00 sin IVA, 23,00 con IVA.
+        $aMano = $servicio->recalcular($p->fresh(), 'margen', 90, null, false, 2.00);
+        $this->assertTrue($aMano['resultado']['costo_unitario']['manual']);
+        $this->assertEquals(20.00, $aMano['pvp']);
+        $this->assertEquals(23.00, (float) $aMano['resultado']['precio']['pvp_con_iva']);
+
+        $servicio->guardar($p->fresh(), 90, 20.00, false, 2.00);
+        $this->assertEquals(2.00, (float) $p->fresh()->costo_estandar);
     }
 }

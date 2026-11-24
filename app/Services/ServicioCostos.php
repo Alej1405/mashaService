@@ -38,7 +38,7 @@ class ServicioCostos
     }
 
     /**
-     * @param array{modo: 'margen'|'pvp', margen?: float|null, pvp?: float|null, incluye_iva: bool} $precio
+     * @param array{modo: 'margen'|'pvp', margen?: float|null, pvp?: float|null, incluye_iva: bool, costo_manual?: float|null} $precio
      * @return array{ok: bool, costo_unitario?: array, precio?: array|null, lineas?: array, avisos?: array, error?: string}
      */
     public function calcular(ProductPresentation $presentacion, array $precio): array
@@ -105,6 +105,9 @@ class ServicioCostos
                 'pvp_incluye_iva'   => (bool) $precio['incluye_iva'],
                 'iva_porcentaje'    => self::ivaVigente($diseno->empresa_id),
             ],
+            // Solo cuenta si la receta da cero (insumos sin costo registrado).
+            'costo_unitario_manual'    => isset($precio['costo_manual']) && $precio['costo_manual'] > 0
+                ? (float) $precio['costo_manual'] : null,
         ];
     }
 
