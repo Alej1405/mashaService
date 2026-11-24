@@ -414,6 +414,20 @@ class ProductDesignResource extends Resource
                                                     fn (string $campo, $valor) => $set("_precios.{$clave}.{$campo}", $valor));
                                             }
                                         }),
+                                    Toggle::make('precio_por_unidad_base')
+                                        ->label(fn (callable $get) => 'El precio es por cada '
+                                            . (MeasurementUnit::find($get('unidad_base_id'))?->abreviatura ?? 'unidad')
+                                            . ' (si no, por los ' . rtrim(rtrim((string) ($get('cantidad_base') ?? ''), '0'), '.') . ' de la cantidad base)')
+                                        ->default(true)
+                                        ->live()
+                                        ->afterStateUpdated(function (callable $get, Set $set, ?ProductDesign $record) {
+                                            // Se guarda ya: el precio cambia de base y se recalcula conservando el margen.
+                                            $record?->forceFill(['precio_por_unidad_base' => (bool) $get('precio_por_unidad_base')])->saveQuietly();
+                                            foreach ($get('_precios') ?? [] as $clave => $fila) {
+                                                self::recalcularPrecio('margen', $fila, (bool) $get('pvp_incluye_iva'),
+                                                    fn (string $campo, $valor) => $set("_precios.{$clave}.{$campo}", $valor));
+                                            }
+                                        }),
                                     Repeater::make('_precios')
                                         ->hiddenLabel()
                                         ->addable(false)->deletable(false)->reorderable(false)
@@ -1519,9 +1533,14 @@ class ProductDesignResource extends Resource
         $f = fn ($v) => '$ ' . number_format((float) $v, 2);
         $color = (float) $q['utilidad_unitaria'] < 0 ? '#dc2626' : '#16a34a';
 
+        $b = $r['por_base'] ?? null;
+        $porBase = $b
+            ? "<br><span class='text-gray-500'>Por {$b['cantidad']} {$b['unidad']}: costo {$f($b['costo'])} · sin IVA {$f($b['pvp_sin_iva'])} · IVA {$f($b['iva'])} · <strong>cliente paga {$f($b['pvp_con_iva'])}</strong></span>"
+            : '';
+
         return new \Illuminate\Support\HtmlString(
-            "<div class='text-sm leading-6'>Sin IVA {$f($q['pvp_sin_iva'])} · IVA {$f($q['iva'])} · <strong>Cliente paga {$f($q['pvp_con_iva'])}</strong><br>"
-            . "<span style='color:{$color}'>Utilidad por unidad {$f($q['utilidad_unitaria'])}</span></div>"
+            "<div class='text-sm leading-6'>Por unidad: sin IVA {$f($q['pvp_sin_iva'])} · IVA {$f($q['iva'])} · <strong>cliente paga {$f($q['pvp_con_iva'])}</strong><br>"
+            . "<span style='color:{$color}'>Utilidad por unidad {$f($q['utilidad_unitaria'])}</span>{$porBase}</div>"
         );
     }
 }

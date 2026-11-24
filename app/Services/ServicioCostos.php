@@ -108,6 +108,8 @@ class ServicioCostos
                 'pvp'               => $precio['modo'] === 'pvp' ? (float) ($precio['pvp'] ?? 0) : null,
                 'pvp_incluye_iva'   => (bool) $precio['incluye_iva'],
                 'iva_porcentaje'    => self::ivaVigente($diseno->empresa_id),
+                // El precio cubre 1 unidad o la cantidad base completa (ver PrecioPresentacion).
+                'unidades'          => (float) ($precio['unidades'] ?? 1),
             ],
             // Solo cuenta si la receta da cero (insumos sin costo registrado).
             'costo_unitario_manual'    => isset($precio['costo_manual']) && $precio['costo_manual'] > 0
