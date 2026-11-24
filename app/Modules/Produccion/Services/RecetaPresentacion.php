@@ -80,15 +80,17 @@ class RecetaPresentacion
 
     /**
      * Cuánto de la receta lleva una unidad. Si el diseño tiene una sola presentación
-     * y no se llenó la capacidad, esa presentación ES la receta completa (la base).
+     * y no se llenó la capacidad, la unidad es 1 de la unidad de la receta (1 kg).
      */
     public static function capacidad(ProductPresentation $presentacion): float
     {
         $capacidad = (float) ($presentacion->capacidad ?? 0);
         $diseno = $presentacion->productDesign;
 
+        // Un solo producto: se vende por la unidad de la receta (1 kg de una receta de 4 kg);
+        // la receta completa es el lote mínimo.
         if ($capacidad <= 0 && $diseno && ! $diseno->tiene_multiples_presentaciones) {
-            return (float) ($diseno->cantidad_base ?? 0);
+            return (float) ($diseno->cantidad_base ?? 0) > 0 ? 1.0 : 0.0;
         }
 
         return $capacidad;
@@ -116,7 +118,7 @@ class RecetaPresentacion
         $lineas = array_values($pres['formulaLines'] ?? []);
         $capacidad = (float) ($pres['capacidad'] ?? 0);
         $factor = self::factor(
-            $capacidad <= 0 && $unaSola ? $base : $capacidad,
+            $capacidad <= 0 && $unaSola ? ($base > 0 ? 1.0 : 0.0) : $capacidad,
             $base,
             (float) ($pres['cantidad_minima_produccion'] ?? 1),
             isset($pres['measurement_unit_id']) ? (int) $pres['measurement_unit_id'] : null,

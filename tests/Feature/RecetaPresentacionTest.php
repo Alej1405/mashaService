@@ -143,12 +143,13 @@ class RecetaPresentacionTest extends TestCase
         $this->assertNotNull(RecetaPresentacion::aviso($p->fresh()));
     }
 
-    public function test_con_una_sola_presentacion_es_la_receta_completa(): void
+    public function test_con_una_sola_presentacion_la_unidad_es_1_de_la_receta(): void
     {
-        // Filtro «¿Tiene múltiples presentaciones?» desactivado: sin capacidad, el producto es la receta entera.
-        $c = $this->cantidades($this->presentacion('Pinteño único', null));
+        // Filtro «¿Tiene múltiples presentaciones?» desactivado: se vende por la unidad de la
+        // receta (1 ml de una receta de 1000 ml); la receta completa es el lote mínimo.
+        $c = $this->cantidades($this->presentacion('Pinteño único', null, 1000, false));
 
-        $this->assertSame(340.0, $c['Macerado de sunfo']);
+        $this->assertSame(340.0, $c['Macerado de sunfo']);   // lote de 1000 unidades = la receta entera
         $this->assertSame(660.0, $c['Agua']);
     }
 

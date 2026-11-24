@@ -115,7 +115,14 @@ class KardexService
 
                 $cantidadNueva = $cantidadAnterior->plus($cantidad);
 
-                if ($valorAnterior->isNegativeOrZero() && $cantidadAnterior->isGreaterThan(0)) {
+                if ($cantidadAnterior->isNegativeOrZero()) {
+                    // Saldo en cero o negativo (se vendió sin stock): la entrada cubre primero
+                    // lo que faltaba, a su propio costo, y lo que queda vale ese costo.
+                    $promedioNuevo = $costoUnitario;
+                    $valorNuevo    = $cantidadNueva->isGreaterThan(0)
+                        ? $cantidadNueva->multipliedBy($costoUnitario)->toScale(self::VALOR, RoundingMode::HalfUp)
+                        : BigDecimal::zero()->toScale(self::VALOR);
+                } elseif ($valorAnterior->isNegativeOrZero() && $cantidadAnterior->isGreaterThan(0)) {
                     // Hay stock pero sin valor: es el histórico que quedó sin costear.
                     // Promediar contra cero inventaría un costo más bajo del real, así
                     // que esta entrada pone el costo de todo el saldo.
@@ -230,7 +237,15 @@ class KardexService
         });
     }
 
-    /** Recalcula en orden el saldo, el valor y el promedio de cada fila y del ítem. */
+    /**
+     * Aplica las reglas del kardex a todo el historial de un ítem. Lo usa la migración
+     * que recalcula el kardex de todas las empresas cuando cambian las reglas.
+     */
+    public function recorrerTodo(InventoryItem $item): void
+    {
+        DB::transaction(fn () => $this->recorrer($item));
+    }
+
     private function recorrer(InventoryItem $item): void
     {
         $bloqueado = InventoryItem::withoutGlobalScopes()->lockForUpdate()->findOrFail($item->id);
@@ -248,9 +263,18 @@ class KardexService
 
             if ($m->motivo !== 'traslado') {
                 if (in_array($m->motivo, self::ENTRADAS, true)) {
-                    $cant = $cant->plus($q);
-                    $valor = $valor->plus($total)->toScale(self::VALOR, RoundingMode::HalfUp);
-                    $prom = $cant->isGreaterThan(0) ? $valor->dividedBy($cant, self::COSTO, RoundingMode::HalfUp) : BigDecimal::zero();
+                    if (! $cant->isGreaterThan(0)) {
+                        // Saldo en cero o negativo: la entrada cubre lo que faltaba a su costo.
+                        $cant = $cant->plus($q);
+                        $prom = $cu;
+                        $valor = $cant->isGreaterThan(0)
+                            ? $cant->multipliedBy($cu)->toScale(self::VALOR, RoundingMode::HalfUp)
+                            : BigDecimal::zero()->toScale(self::VALOR);
+                    } else {
+                        $cant = $cant->plus($q);
+                        $valor = $valor->plus($total)->toScale(self::VALOR, RoundingMode::HalfUp);
+                        $prom = $valor->dividedBy($cant, self::COSTO, RoundingMode::HalfUp);
+                    }
                 } else {
                     $esReversa = in_array($m->motivo, self::REVERSAS, true);
                     if (! $esReversa) {
