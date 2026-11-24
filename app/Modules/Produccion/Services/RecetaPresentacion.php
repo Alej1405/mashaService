@@ -70,12 +70,28 @@ class RecetaPresentacion
         $diseno = $presentacion->productDesign;
 
         return self::factor(
-            (float) ($presentacion->capacidad ?? 0),
+            self::capacidad($presentacion),
             (float) ($diseno?->cantidad_base ?? 0),
             (float) ($presentacion->cantidad_minima_produccion ?? 1),
             $presentacion->measurement_unit_id,
             $diseno?->unidad_base_id,
         );
+    }
+
+    /**
+     * Cuánto de la receta lleva una unidad. Si el diseño tiene una sola presentación
+     * y no se llenó la capacidad, esa presentación ES la receta completa (la base).
+     */
+    public static function capacidad(ProductPresentation $presentacion): float
+    {
+        $capacidad = (float) ($presentacion->capacidad ?? 0);
+        $diseno = $presentacion->productDesign;
+
+        if ($capacidad <= 0 && $diseno && ! $diseno->tiene_multiples_presentaciones) {
+            return (float) ($diseno->cantidad_base ?? 0);
+        }
+
+        return $capacidad;
     }
 
     /** La misma regla para el formulario del diseño, que trabaja con arreglos. */
@@ -95,11 +111,12 @@ class RecetaPresentacion
      * Versión para el formulario del diseño (estado en arreglos): las líneas del
      * envase de `$pres` más las del diseño escaladas, por lote.
      */
-    public static function lineasFormulario(array $pres, array $lineasDiseno, float $base, ?int $unidadBase = null): array
+    public static function lineasFormulario(array $pres, array $lineasDiseno, float $base, ?int $unidadBase = null, bool $unaSola = false): array
     {
         $lineas = array_values($pres['formulaLines'] ?? []);
+        $capacidad = (float) ($pres['capacidad'] ?? 0);
         $factor = self::factor(
-            (float) ($pres['capacidad'] ?? 0),
+            $capacidad <= 0 && $unaSola ? $base : $capacidad,
             $base,
             (float) ($pres['cantidad_minima_produccion'] ?? 1),
             isset($pres['measurement_unit_id']) ? (int) $pres['measurement_unit_id'] : null,
@@ -129,7 +146,17 @@ class RecetaPresentacion
             return null;
         }
 
-        return "La receta de «{$diseno->nombre}» no se incluye en «{$presentacion->nombre}»: "
-            . 'falta la capacidad de la presentación o la cantidad base del diseño, o están en unidades distintas.';
+        $base = (float) ($diseno->cantidad_base ?? 0);
+        $unidad = $diseno->unidadBase?->abreviatura ?? '';
+
+        if ($base <= 0) {
+            return 'La receta no tiene cantidad base: en «Presentaciones y Fórmulas», llena para cuánto está hecha la fórmula.';
+        }
+        if (self::capacidad($presentacion) <= 0) {
+            return "La receta está hecha para " . rtrim(rtrim(number_format($base, 4, ',', '.'), '0'), ',') . " {$unidad}, pero no sé cuánto lleva una unidad de «{$presentacion->nombre}»: "
+                . 'llena su Capacidad en «Presentaciones y Fórmulas». Mientras tanto, su costo no incluye la receta.';
+        }
+
+        return "La capacidad de «{$presentacion->nombre}» está en otra unidad que la receta ({$unidad}): ponlas en la misma unidad.";
     }
 }

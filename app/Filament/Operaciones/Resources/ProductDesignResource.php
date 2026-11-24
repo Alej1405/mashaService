@@ -180,13 +180,18 @@ class ProductDesignResource extends Resource
                                 ->columns(4)
                                 ->collapsible()
                                 ->columnSpanFull(),
+                            // Filtro «¿Tiene múltiples presentaciones?»: desactivado, el producto es uno solo y
+                            // estos son sus datos de venta (sin capacidad: es la receta completa).
                             Repeater::make('presentations')
                                 ->relationship()
-                                ->label('Presentaciones: cada una se vende como un producto')
+                                ->label(fn (callable $get) => $get('tiene_multiples_presentaciones')
+                                    ? 'Presentaciones: cada una se vende como un producto'
+                                    : 'Datos de venta del producto')
                                 ->maxItems(fn (callable $get) => $get('tiene_multiples_presentaciones') ? null : 1)
+                                ->deletable(fn (callable $get) => (bool) $get('tiene_multiples_presentaciones'))
                                 ->addActionLabel(fn (callable $get) => $get('tiene_multiples_presentaciones')
                                     ? '+ Agregar presentación'
-                                    : '+ Definir presentación')
+                                    : '+ Datos de venta')
                                 ->defaultItems(0)
                                 ->schema([
                                     TextInput::make('nombre')
@@ -231,6 +236,7 @@ class ProductDesignResource extends Resource
                                         ->columnSpan(1),
                                     TextInput::make('capacidad')
                                         ->label('Capacidad')
+                                        ->visible(fn (callable $get) => (bool) $get('../../tiene_multiples_presentaciones'))
                                         ->numeric()
                                         ->helperText('Cuánto de la cantidad base de la fórmula lleva una unidad. Ej.: base 1 litro, galón = 3,785.')
                                         ->columnSpan(1),
@@ -654,6 +660,7 @@ class ProductDesignResource extends Resource
                                                     $get('formulaLines') ?? [],
                                                     (float) ($get('cantidad_base') ?? 0),
                                                     $get('unidad_base_id') ? (int) $get('unidad_base_id') : null,
+                                                    ! $get('tiene_multiples_presentaciones'),
                                                 );
                                                 $matPorUnidad  = self::costoLote($lineasLote) / $lote;
                                                 $costoTotal    = $matPorUnidad + $porUnidadTotal;
