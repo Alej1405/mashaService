@@ -182,6 +182,11 @@ class InventarioResource extends Resource
                                     ->numeric()
                                     ->prefix('$')
                                     ->default(0),
+                                Forms\Components\Radio::make('precio_compra_es_total')
+                                    ->label('Ese precio es')
+                                    ->options([0 => 'Por unidad de compra', 1 => 'Por toda la compra'])
+                                    ->default(0)
+                                    ->inline(),
                                 Forms\Components\TextInput::make('sale_price')
                                     ->label('Precio de Venta')
                                     ->numeric()

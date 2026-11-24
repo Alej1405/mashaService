@@ -52,6 +52,34 @@ class FichaItem extends ViewRecord
         ];
     }
 
+    /** Corregir lo que entró con una compra: el total de la factura se queda, el costo unitario se recalcula. */
+    public function corregirCantidadAction(): Actions\Action
+    {
+        return Actions\Action::make('corregirCantidad')
+            ->label('Corregir')
+            ->link()
+            ->size('xs')
+            ->icon('heroicon-m-pencil-square')
+            ->modalHeading('Corregir lo que entró con esta compra')
+            ->modalDescription('El valor de la factura no cambia: el costo unitario se recalcula y el kardex se recorre de nuevo.')
+            ->fillForm(fn (array $arguments) => [
+                'cantidad' => (string) (InventoryMovement::withoutGlobalScopes()->find($arguments['movimiento'] ?? 0)?->quantity ?? ''),
+            ])
+            ->form([
+                \Filament\Forms\Components\TextInput::make('cantidad')
+                    ->label(fn () => 'Cantidad que entró (' . $this->record->unidadDeKardex() . ')')
+                    ->numeric()->required()->minValue(0.000001),
+            ])
+            ->action(function (array $data, array $arguments) {
+                $m = InventoryMovement::withoutGlobalScopes()
+                    ->where('inventory_item_id', $this->record->id)
+                    ->findOrFail($arguments['movimiento'] ?? 0);
+                app(\App\Services\KardexService::class)->corregirCantidadDeCompra($m, (string) $data['cantidad']);
+                $this->record->refresh();
+                \Filament\Notifications\Notification::make()->title('Compra corregida')->success()->send();
+            });
+    }
+
     public function ubicacion(): ?string
     {
         $stock = $this->record->stocks->firstWhere('cantidad', '>', 0) ?? $this->record->stocks->first();

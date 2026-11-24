@@ -83,7 +83,13 @@
                     <td>{{ $m->date?->format('d M') }}</td>
                     <td>{{ ucfirst(str_replace('_', ' ', $m->motivo ?? $m->type)) }}</td>
                     <td>{{ $m->description ?: '-' }}</td>
-                    <td class="num">{{ $m->type === 'entrada' ? $n($m->quantity) . ' ' . $unidad : '-' }}</td>
+                    <td class="num">
+                        {{ $m->type === 'entrada' ? $n($m->quantity) . ' ' . $unidad : '-' }}
+                        @if ($m->motivo === 'compra')
+                            {{-- La factura dice 1 funda y entraron 2 kg: aquí se corrige lo que entró. --}}
+                            {{ ($this->corregirCantidadAction)(['movimiento' => $m->id]) }}
+                        @endif
+                    </td>
                     <td class="num">{{ $m->type === 'salida' ? $n($m->quantity) . ' ' . $unidad : '-' }}</td>
                     <td class="num">$ {{ number_format($m->unit_price, 4, ',', '.') }}</td>
                     <td class="num">{{ $m->saldo_cantidad !== null ? $n($m->saldo_cantidad) . ' ' . $unidad : '-' }}</td>

@@ -83,8 +83,9 @@ class ServicioCostos
             ->map(fn (ProductFormulaLine $l) => [
                 'nombre'           => $l->inventoryItem->nombre,
                 'cantidad'         => $this->cantidadEnUso($l, $l->inventoryItem),
-                // Costo de una unidad de USO (g, ml): el kardex está en la de compra.
-                'costo_unitario'   => (string) $l->inventoryItem->costoPorUnidadDeUso(),
+                // Costo de una unidad de USO (g, ml). Un procesado que se elabora solo
+                // bajo pedido no tiene kardex: su costo sale de su propia receta.
+                'costo_unitario'   => (string) $this->costoUnitarioDeUso($l->inventoryItem),
                 'merma_porcentaje' => (float) ($l->merma_porcentaje ?? 0),
             ])->values()->all();
 
@@ -112,6 +113,53 @@ class ServicioCostos
             'costo_unitario_manual'    => isset($precio['costo_manual']) && $precio['costo_manual'] > 0
                 ? (float) $precio['costo_manual'] : null,
         ];
+    }
+
+    /** Más niveles que esto no tiene ningún producto real: corta recetas que se contienen a sí mismas. */
+    private const PROFUNDIDAD_MAXIMA = 8;
+
+    /**
+     * Costo de una unidad de USO del insumo.
+     *
+     * - Lo normal: el del kardex (o el precio de compra si aún no tiene historia).
+     * - Materia prima procesada que se elabora solo bajo pedido (azúcar impalpable):
+     *   no tiene stock ni costo propio. Todo en unidad de uso: el valor de su receta
+     *   ÷ lo que da su receta. 1390 g de blanca → 1390 g de impalpable: el gramo de
+     *   impalpable cuesta lo que el gramo de blanca, y sirve en cualquier receta.
+     */
+    public function costoUnitarioDeUso(InventoryItem $item, array $visitados = []): BigDecimal
+    {
+        $receta = $item->product_presentation_id
+            ? ProductPresentation::withoutGlobalScopes()->find($item->product_presentation_id)
+            : null;
+
+        $seElaboraAlPedir = $item->type === 'materia_prima_procesada' && $item->solo_bajo_pedido && $receta;
+        if (! $seElaboraAlPedir || in_array($item->id, $visitados, true) || count($visitados) >= self::PROFUNDIDAD_MAXIMA) {
+            return $item->costoPorUnidadDeUso();
+        }
+
+        $visitados[] = $item->id;
+        $total = BigDecimal::zero();
+        $gramos = BigDecimal::zero();   // lo que da la receta, en unidad de uso
+        foreach ($receta->lineasReceta() as $linea) {
+            if (! $linea->inventoryItem) {
+                continue;
+            }
+            $cantidad = BigDecimal::of($this->cantidadEnUso($linea, $linea->inventoryItem));
+            $gramos = $gramos->plus($cantidad);
+            $merma = BigDecimal::of((string) ($linea->merma_porcentaje ?? 0));
+            if ($merma->isGreaterThan(0) && $merma->isLessThan(100)) {
+                // La merma encarece: para que queden 100 g útiles con 20 % de pérdida, 125 g.
+                $cantidad = $cantidad->dividedBy(BigDecimal::one()->minus($merma->dividedBy(100, 10, RoundingMode::HalfUp)), 10, RoundingMode::HalfUp);
+            }
+            $total = $total->plus($cantidad->multipliedBy($this->costoUnitarioDeUso($linea->inventoryItem, $visitados)));
+        }
+
+        // Valor de una unidad de uso del procesado = valor de su receta ÷ lo que da su receta
+        // en unidad de uso: 1390 g de blanca dan 1390 g de impalpable.
+        return $gramos->isGreaterThan(0)
+            ? $total->dividedBy($gramos, 10, RoundingMode::HalfUp)
+            : BigDecimal::zero();
     }
 
     /** La línea de la receta en la unidad de USO del ítem: si la receta la pide en la de compra, se multiplica. */

@@ -117,4 +117,50 @@ class KardexUnidadDeCompraTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->mover($azucar, 'consumo_produccion', '1001', ['en_unidad_de_uso' => true]);
     }
+
+    public function test_el_valor_del_gramo_sale_de_lo_registrado(): void
+    {
+        // Dos compras de 1 kg a $0,95 = $1,90 en bodega; el stock declarado es 4 kg.
+        $azucar = $this->item('Azúcar', 'kg', '1000');
+        $this->mover($azucar, 'compra', '1', ['costo_unitario' => '0.95', 'valor' => '0.95']);
+        $this->mover($azucar, 'compra', '1', ['costo_unitario' => '0.95', 'valor' => '0.95']);
+        $azucar->fresh()->forceFill(['stock_actual' => '4'])->save();
+
+        // $1,90 ÷ 4000 g = $0,000475 el gramo; 1390 g de receta = $0,66
+        $gramo = $azucar->fresh()->costoPorUnidadDeUso();
+        $this->assertTrue(BigDecimal::of('0.000475')->isEqualTo($gramo));
+        $this->assertEquals('0.66', (string) $gramo->multipliedBy('1390')->toScale(2, \Brick\Math\RoundingMode::HalfUp));
+    }
+
+    public function test_el_precio_de_toda_la_compra_se_reparte_entre_lo_que_hay(): void
+    {
+        // Sin kardex: precio de $1,90 por toda la compra y 4 kg en stock.
+        $azucar = $this->item('Azúcar', 'kg', '1000');
+        $azucar->forceFill(['purchase_price' => '1.90', 'precio_compra_es_total' => true, 'stock_actual' => '4'])->save();
+
+        $this->assertTrue(BigDecimal::of('0.000475')->isEqualTo($azucar->fresh()->costoPorUnidadDeUso()));
+
+        // El mismo precio por unidad de compra: $1,90 el kg → $0,0019 el g.
+        $azucar->forceFill(['precio_compra_es_total' => false])->save();
+        $this->assertTrue(BigDecimal::of('0.0019')->isEqualTo($azucar->fresh()->costoPorUnidadDeUso()));
+    }
+
+    public function test_corregir_lo_que_entro_con_la_compra(): void
+    {
+        // La factura dice 1 a $0,95, dos veces; en realidad cada una es una funda de 2 kg.
+        $azucar = $this->item('Azúcar', 'kg', '1000');
+        $a = $this->mover($azucar, 'compra', '1', ['costo_unitario' => '0.95', 'valor' => '0.95']);
+        $b = $this->mover($azucar, 'compra', '1', ['costo_unitario' => '0.95', 'valor' => '0.95']);
+
+        app(KardexService::class)->corregirCantidadDeCompra($a->fresh(), '2');
+        app(KardexService::class)->corregirCantidadDeCompra($b->fresh(), '2');
+
+        $i = $azucar->fresh();
+        $this->assertTrue(BigDecimal::of('2')->isEqualTo((string) $a->fresh()->quantity));
+        $this->assertTrue(BigDecimal::of('0.475')->isEqualTo((string) $a->fresh()->unit_price));   // 0,95 / 2
+        $this->assertTrue(BigDecimal::of('4')->isEqualTo((string) $i->stock_actual));
+        $this->assertTrue(BigDecimal::of('1.90')->isEqualTo((string) $i->saldo_valorado));
+        // 0,475 el kg / 1000 = 0,000475 el g → 1390 g = 0,66
+        $this->assertEquals('0.66', (string) $i->costoPorUnidadDeUso()->multipliedBy('1390')->toScale(2, \Brick\Math\RoundingMode::HalfUp));
+    }
 }

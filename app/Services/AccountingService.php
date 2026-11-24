@@ -211,6 +211,12 @@ class AccountingService
                         'asiento_id'      => $journalEntry->id,
                         'lote'            => $item->inventoryItem->lote,
                     ]);
+
+                    // El precio de compra del ítem es el de la factura, por unidad de compra.
+                    $item->inventoryItem->forceFill([
+                        'purchase_price'         => (string) $item->unit_price,
+                        'precio_compra_es_total' => false,
+                    ])->saveQuietly();
                 }
             }
 

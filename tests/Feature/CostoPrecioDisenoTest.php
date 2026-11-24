@@ -166,4 +166,40 @@ class CostoPrecioDisenoTest extends TestCase
         $servicio->guardar($p->fresh(), 90, 20.00, false, 2.00);
         $this->assertEquals(2.00, (float) $p->fresh()->costo_estandar);
     }
+
+    public function test_el_procesado_bajo_pedido_se_costea_con_su_receta(): void
+    {
+        if (! app(ServicioCostos::class)->configurado()) {
+            $this->markTestSkipped('el servicio de costos no está configurado en este entorno');
+        }
+        $g  = MeasurementUnit::withoutGlobalScopes()->create(['empresa_id' => $this->empresa->id, 'nombre' => 'Gramo', 'abreviatura' => 'g', 'tipo' => 'masa', 'factor' => 1, 'activo' => true])->id;
+        $kg = MeasurementUnit::withoutGlobalScopes()->create(['empresa_id' => $this->empresa->id, 'nombre' => 'Kilo', 'abreviatura' => 'kg', 'tipo' => 'masa', 'factor' => 1000, 'activo' => true])->id;
+
+        // Azúcar blanca: se compra por kilo a $0,95 (kardex en kg), se usa en gramos.
+        $blanca = InventoryItem::withoutGlobalScopes()->create([
+            'empresa_id' => $this->empresa->id, 'nombre' => 'Azúcar blanca', 'codigo' => 'AB' . uniqid(), 'type' => 'materia_prima',
+            'measurement_unit_id' => $g, 'purchase_unit_id' => $kg, 'conversion_factor' => 1000,
+            'costo_promedio' => 0.95, 'stock_actual' => 10, 'activo' => true,
+        ]);
+
+        // Azúcar impalpable: se elabora solo bajo pedido; su receta rinde 1390 g con 1390 g de blanca.
+        $semi = ProductDesign::create(['empresa_id' => $this->empresa->id, 'nombre' => 'Azúcar impalpable', 'activo' => true, 'es_semielaborado' => true]);
+        $presSemi = ProductPresentation::create(['product_design_id' => $semi->id, 'nombre' => 'Azúcar impalpable',
+            'measurement_unit_id' => $g, 'activa' => true, 'cantidad_minima_produccion' => 1390]);
+        ProductFormulaLine::create(['presentation_id' => $presSemi->id, 'inventory_item_id' => $blanca->id, 'cantidad' => 1390, 'measurement_unit_id' => $g]);
+        $impalpable = InventoryItem::withoutGlobalScopes()->find($presSemi->fresh()->inventory_item_id);
+        $impalpable->update(['solo_bajo_pedido' => true, 'measurement_unit_id' => $g]);
+
+        // El gramo de impalpable cuesta lo que el de blanca: 0,95 / 1000.
+        $this->assertEquals('0.0009500000', (string) app(ServicioCostos::class)->costoUnitarioDeUso($impalpable->fresh()));
+
+        // La mezcla pide 1390 g de impalpable: materia prima 1390 × 0,00095 = 1,3205.
+        $mezcla = ProductDesign::create(['empresa_id' => $this->empresa->id, 'nombre' => 'Mezcla', 'activo' => true]);
+        $p = ProductPresentation::create(['product_design_id' => $mezcla->id, 'nombre' => 'Mezcla 4 kg', 'activa' => true, 'cantidad_minima_produccion' => 1]);
+        ProductFormulaLine::create(['presentation_id' => $p->id, 'inventory_item_id' => $impalpable->id, 'cantidad' => 1390, 'measurement_unit_id' => $g]);
+
+        $r = app(PrecioPresentacion::class)->recalcular($p->fresh(), 'margen', 30, null, false);
+        $this->assertTrue($r['ok'], $r['error'] ?? '');
+        $this->assertEquals(1.3205, (float) $r['resultado']['costo_unitario']['materia_prima']);
+    }
 }

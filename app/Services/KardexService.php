@@ -206,6 +206,79 @@ class KardexService
         });
     }
 
+    /**
+     * Corrige lo que entró con una compra (la factura dice 1 funda y entraron 2 kg).
+     * El valor de la línea es el de la factura y no cambia: el costo unitario sale de
+     * él (0,95 / 2 = 0,475 el kg). Después se recorre el kardex del ítem en orden.
+     */
+    public function corregirCantidadDeCompra(InventoryMovement $movimiento, BigDecimal|string $cantidad): void
+    {
+        $cantidad = self::dec($cantidad)->toScale(self::CANTIDAD, RoundingMode::HalfUp);
+        if ($movimiento->motivo !== 'compra' || $cantidad->isNegativeOrZero()) {
+            throw new \InvalidArgumentException('Solo se corrige la cantidad de una compra, y debe ser mayor que cero.');
+        }
+        $this->exigirPeriodoAbierto($movimiento->empresa_id, (string) $movimiento->date);
+
+        DB::transaction(function () use ($movimiento, $cantidad) {
+            $total = self::dec($movimiento->total);
+            $movimiento->forceFill([
+                'quantity'   => (string) $cantidad,
+                'unit_price' => (string) $total->dividedBy($cantidad, self::COSTO, RoundingMode::HalfUp),
+            ])->saveQuietly();
+
+            $this->recorrer(InventoryItem::withoutGlobalScopes()->findOrFail($movimiento->inventory_item_id));
+        });
+    }
+
+    /** Recalcula en orden el saldo, el valor y el promedio de cada fila y del ítem. */
+    private function recorrer(InventoryItem $item): void
+    {
+        $bloqueado = InventoryItem::withoutGlobalScopes()->lockForUpdate()->findOrFail($item->id);
+        $movs = InventoryMovement::withoutGlobalScopes()->where('inventory_item_id', $bloqueado->id)
+            ->orderBy('date')->orderBy('id')->get();
+
+        $cant = BigDecimal::zero();
+        $valor = BigDecimal::zero();
+        $prom = BigDecimal::zero();
+
+        foreach ($movs as $m) {
+            $q = self::dec($m->quantity);
+            $cu = self::dec($m->unit_price);
+            $total = self::dec($m->total);
+
+            if ($m->motivo !== 'traslado') {
+                if (in_array($m->motivo, self::ENTRADAS, true)) {
+                    $cant = $cant->plus($q);
+                    $valor = $valor->plus($total)->toScale(self::VALOR, RoundingMode::HalfUp);
+                    $prom = $cant->isGreaterThan(0) ? $valor->dividedBy($cant, self::COSTO, RoundingMode::HalfUp) : BigDecimal::zero();
+                } else {
+                    $esReversa = in_array($m->motivo, self::REVERSAS, true);
+                    if (! $esReversa) {
+                        $cu = $prom;   // las salidas van al promedio vigente
+                    }
+                    $total = $q->multipliedBy($cu)->toScale(self::VALOR, RoundingMode::HalfUp);
+                    $cant = $cant->minus($q);
+                    $valor = $valor->minus($total)->toScale(self::VALOR, RoundingMode::HalfUp);
+                    if ($valor->isNegative()) {
+                        $valor = BigDecimal::zero()->toScale(self::VALOR);
+                    }
+                    if ($esReversa || ! $cant->isGreaterThan(0)) {
+                        $prom = $cant->isGreaterThan(0) ? $valor->dividedBy($cant, self::COSTO, RoundingMode::HalfUp) : BigDecimal::zero();
+                    }
+                }
+            }
+
+            $m->forceFill([
+                'unit_price' => (string) $cu, 'total' => (string) $total,
+                'saldo_cantidad' => (string) $cant, 'costo_promedio' => (string) $prom, 'saldo_valor' => (string) $valor,
+            ])->saveQuietly();
+        }
+
+        $bloqueado->forceFill([
+            'stock_actual' => (string) $cant, 'costo_promedio' => (string) $prom, 'saldo_valorado' => (string) $valor,
+        ])->saveQuietly();
+    }
+
     /** Un valor de la base o del llamador como decimal exacto (nunca pasa por float). */
     private static function dec(BigDecimal|string|int|float|null $valor): BigDecimal
     {
