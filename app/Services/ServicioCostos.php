@@ -105,7 +105,7 @@ class ServicioCostos
             'precio'                   => [
                 'modo'              => $precio['modo'],
                 'margen_porcentaje' => $precio['modo'] === 'margen' ? (float) ($precio['margen'] ?? 0) : null,
-                'pvp'               => $precio['modo'] === 'pvp' ? (float) ($precio['pvp'] ?? 0) : null,
+                'pvp'               => $precio['modo'] === 'pvp' ? (string) ($precio['pvp'] ?? 0) : null,
                 'pvp_incluye_iva'   => (bool) $precio['incluye_iva'],
                 'iva_porcentaje'    => self::ivaVigente($diseno->empresa_id),
                 // El precio cubre 1 unidad o la cantidad base completa (ver PrecioPresentacion).

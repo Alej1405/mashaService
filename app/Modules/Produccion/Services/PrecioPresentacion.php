@@ -34,16 +34,28 @@ class PrecioPresentacion
             return ['ok' => false, 'error' => $r['error'] ?? 'Sin precio.'];
         }
 
-        // Precio por unidad: además se muestra lo que vale la cantidad base completa (× 4).
+        // Precio por unidad: además se muestra lo que vale la cantidad base completa, como en una
+        // factura: subtotal sin IVA (10,65 × 4 = 42,60) y el IVA sobre ese subtotal (6,39) → 48,99.
+        // Lo calcula el mismo servicio, para que no haya otra regla del IVA aquí.
         $base = (float) ($p->productDesign?->cantidad_base ?? 0);
-        $r['por_base'] = ($base > 0 && $unidades == 1.0) ? [
-            'cantidad'    => $base,
-            'unidad'      => $p->productDesign?->unidadBase?->abreviatura ?? '',
-            'costo'       => round((float) $r['costo_unitario']['total'] * $base, 4),
-            'pvp_sin_iva' => round((float) $r['precio']['pvp_sin_iva'] * $base, 2),
-            'iva'         => round((float) $r['precio']['iva'] * $base, 2),
-            'pvp_con_iva' => round((float) $r['precio']['pvp_con_iva'] * $base, 2),
-        ] : null;
+        $r['por_base'] = null;
+        if ($base > 0 && $unidades == 1.0) {
+            $subtotal = \Brick\Math\BigDecimal::of((string) $r['precio']['pvp_sin_iva'])->multipliedBy((string) $base);
+            $b = $this->costos->calcular($p, [
+                'modo' => 'pvp', 'margen' => null, 'pvp' => (string) $subtotal,
+                'incluye_iva' => false, 'costo_manual' => $costoManual, 'unidades' => $base,
+            ]);
+            if ($b['ok'] && ! empty($b['precio'])) {
+                $r['por_base'] = [
+                    'cantidad'    => $base,
+                    'unidad'      => $p->productDesign?->unidadBase?->abreviatura ?? '',
+                    'costo'       => $b['precio']['costo_unitario'],
+                    'pvp_sin_iva' => $b['precio']['pvp_sin_iva'],
+                    'iva'         => $b['precio']['iva'],
+                    'pvp_con_iva' => $b['precio']['pvp_con_iva'],
+                ];
+            }
+        }
 
         return [
             'ok'        => true,

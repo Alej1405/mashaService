@@ -415,9 +415,8 @@ class ProductDesignResource extends Resource
                                             }
                                         }),
                                     Toggle::make('precio_por_unidad_base')
-                                        ->label(fn (callable $get) => 'El precio es por cada '
-                                            . (MeasurementUnit::find($get('unidad_base_id'))?->abreviatura ?? 'unidad')
-                                            . ' (si no, por los ' . rtrim(rtrim((string) ($get('cantidad_base') ?? ''), '0'), '.') . ' de la cantidad base)')
+                                        ->label('El precio es por unidad de medida')
+                                        ->helperText('Activado: el PVP es por 1 unidad de la cantidad base de la fórmula (por ejemplo, por 1 kilo o 1 litro). Desactivado: el PVP es por la cantidad base completa de la fórmula. El desglose muestra los dos.')
                                         ->default(true)
                                         ->live()
                                         ->afterStateUpdated(function (callable $get, Set $set, ?ProductDesign $record) {
@@ -443,13 +442,10 @@ class ProductDesignResource extends Resource
                                                     'costo_manual' => $p->costo_estandar > 0 ? (float) $p->costo_estandar : null,
                                                     '_resultado' => null];
                                                 $modo = $fila['pvp'] ? 'pvp' : 'margen';
-                                                // Al abrir solo se muestra el costo y el desglose: no se inventa un PVP
-                                                // que nadie escribió (si no, se guardaría sin tocarlo).
-                                                $sinPvp = $fila['pvp'] === null;
-                                                self::recalcularPrecio($modo, $fila, $incluyeIva, function (string $campo, $valor) use (&$fila, $sinPvp) {
-                                                    if (! ($sinPvp && $campo === 'pvp')) {
-                                                        $fila[$campo] = $valor;
-                                                    }
+                                                // Con PVP guardado manda el PVP; si no, el margen: el PVP que sale
+                                                // aparece en su casilla, el mismo del desglose.
+                                                self::recalcularPrecio($modo, $fila, $incluyeIva, function (string $campo, $valor) use (&$fila) {
+                                                    $fila[$campo] = $valor;
                                                 });
                                                 $filas['p' . $p->id] = $fila;
                                             }
