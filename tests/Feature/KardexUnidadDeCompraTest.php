@@ -132,19 +132,6 @@ class KardexUnidadDeCompraTest extends TestCase
         $this->assertEquals('0.66', (string) $gramo->multipliedBy('1390')->toScale(2, \Brick\Math\RoundingMode::HalfUp));
     }
 
-    public function test_el_precio_de_toda_la_compra_se_reparte_entre_lo_que_hay(): void
-    {
-        // Sin kardex: precio de $1,90 por toda la compra y 4 kg en stock.
-        $azucar = $this->item('Azúcar', 'kg', '1000');
-        $azucar->forceFill(['purchase_price' => '1.90', 'precio_compra_es_total' => true, 'stock_actual' => '4'])->save();
-
-        $this->assertTrue(BigDecimal::of('0.000475')->isEqualTo($azucar->fresh()->costoPorUnidadDeUso()));
-
-        // El mismo precio por unidad de compra: $1,90 el kg → $0,0019 el g.
-        $azucar->forceFill(['precio_compra_es_total' => false])->save();
-        $this->assertTrue(BigDecimal::of('0.0019')->isEqualTo($azucar->fresh()->costoPorUnidadDeUso()));
-    }
-
     public function test_corregir_lo_que_entro_con_la_compra(): void
     {
         // La factura dice 1 a $0,95, dos veces; en realidad cada una es una funda de 2 kg.

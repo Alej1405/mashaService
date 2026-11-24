@@ -40,11 +40,11 @@ class CostoPrecioDisenoTest extends TestCase
             ])->id;
         }
 
-        // Macerado: kardex en ml, se compra por litro a $20, sin historia → $0,02 el ml.
+        // Macerado: se usa en ml, el kardex va por litro a $20 → $0,02 el ml.
         $macerado = InventoryItem::withoutGlobalScopes()->create([
             'empresa_id' => $this->empresa->id, 'nombre' => 'Macerado', 'codigo' => 'M' . uniqid(),
             'type' => 'materia_prima', 'measurement_unit_id' => $this->u['ml'], 'purchase_unit_id' => $this->u['l'],
-            'conversion_factor' => 1000, 'purchase_price' => 20, 'costo_promedio' => 0, 'stock_actual' => 0, 'activo' => true,
+            'conversion_factor' => 1000, 'costo_promedio' => 20, 'stock_actual' => 0, 'activo' => true,
         ]);
         $botella = InventoryItem::withoutGlobalScopes()->create([
             'empresa_id' => $this->empresa->id, 'nombre' => 'Botella', 'codigo' => 'B' . uniqid(),
@@ -98,7 +98,7 @@ class CostoPrecioDisenoTest extends TestCase
         $p = $this->p750->fresh();
         $this->assertEquals(13.80, (float) $p->pvp_estimado);
         $this->assertEquals(32.5, (float) $p->margen_objetivo);
-        $this->assertEquals(8.1, (float) $p->costo_estandar);
+        $this->assertNull($p->costo_estandar);   // el costo no se copia: se lee del kardex cada vez
         $this->assertEquals(13.80, (float) StoreProduct::withoutGlobalScopes()
             ->where('product_presentation_id', $p->id)->value('precio_venta'));
     }

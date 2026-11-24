@@ -56,7 +56,6 @@ class InventoryItem extends Model
         'ubicacion_almacen_id',
         'type',
         'solo_bajo_pedido',
-        'precio_compra_es_total',
         'product_presentation_id',
         'measurement_unit_id',
         'purchase_unit_id',
@@ -80,7 +79,6 @@ class InventoryItem extends Model
         'fecha_compra' => 'date',
         'conversion_factor' => 'decimal:6',
         'solo_bajo_pedido' => 'boolean',
-        'precio_compra_es_total' => 'boolean',
     ];
 
     public function measurementUnit(): BelongsTo
@@ -164,45 +162,21 @@ class InventoryItem extends Model
     }
 
     /**
-     * Costo de UNA unidad de uso, con lo registrado:
-     *  1. valor en bodega ÷ stock en unidad de uso ($1,90 por 4 kg = 4000 g → $0,000475 el g);
-     *  2. sin valor en bodega: el costo promedio registrado ÷ el factor;
-     *  3. sin nada de eso: el precio de compra, por unidad de compra ÷ el factor,
-     *     o, si es el de toda la compra, ÷ el stock en unidad de uso.
+     * Costo de UNA unidad de uso, leído del kardex (un solo registro):
+     * valor en bodega ÷ stock en unidad de uso. Sin stock, el último costo promedio
+     * del kardex ÷ el factor. Azúcar: $1,90 / 4000 g = $0,000475.
      */
     public function costoPorUnidadDeUso(): BigDecimal
     {
         $stockDeUso = $this->stockEnUnidadDeUso();
         $valor = BigDecimal::of((string) ($this->saldo_valorado ?? 0));
-
         if ($valor->isGreaterThan(0) && $stockDeUso->isGreaterThan(0)) {
             return $valor->dividedBy($stockDeUso, 10, RoundingMode::HalfUp);
         }
 
-        $promedio = BigDecimal::of((string) ($this->costo_promedio ?? 0));
-        if ($promedio->isGreaterThan(0)) {
-            // Costo promedio registrado (por unidad de compra) sin valor en bodega.
-            return $promedio->dividedBy($this->usoPorUnidadDeKardex(), 10, RoundingMode::HalfUp);
-        }
-
-        $promedio = BigDecimal::of((string) ($this->costo_promedio ?? 0));
-        if ($promedio->isGreaterThan(0)) {
-            return $promedio->dividedBy($this->usoPorUnidadDeKardex(), 10, RoundingMode::HalfUp);
-        }
-
-        $precio = BigDecimal::of((string) ($this->purchase_price ?? 0));
-        if ($this->precio_compra_es_total && $stockDeUso->isGreaterThan(0)) {
-            return $precio->dividedBy($stockDeUso, 10, RoundingMode::HalfUp);
-        }
-
-        return $precio->dividedBy($this->usoPorUnidadDeKardex(), 10, RoundingMode::HalfUp);
-    }
-
-    /** El precio de compra por unidad de uso (sin mirar el kardex). */
-    public function precioCompraPorUnidadStock(): float
-    {
-        return BigDecimal::of((string) ($this->purchase_price ?? 0))
-            ->dividedBy($this->usoPorUnidadDeKardex(), 10, RoundingMode::HalfUp)->toFloat();
+        // Sin stock: el último costo promedio que dejó el kardex (por unidad del kardex).
+        return BigDecimal::of((string) ($this->costo_promedio ?? 0))
+            ->dividedBy($this->usoPorUnidadDeKardex(), 10, RoundingMode::HalfUp);
     }
 
     public function getStockBajoAttribute(): bool

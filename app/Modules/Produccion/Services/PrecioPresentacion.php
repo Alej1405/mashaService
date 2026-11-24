@@ -55,8 +55,9 @@ class PrecioPresentacion
         $p->updateQuietly([
             'margen_objetivo' => $r['ok'] ? $r['margen'] : $margen,
             'pvp_estimado'    => $pvp,
-            'costo_estandar'  => $r['ok'] ? (float) $r['resultado']['costo_unitario']['total'] : $p->costo_estandar,
-            'costo_calculado_en' => $r['ok'] ? now() : $p->costo_calculado_en,
+            // No se guarda una copia del costo calculado (se lee del kardex cada vez):
+            // solo el escrito a mano, que no existe en ningún otro lado.
+            'costo_estandar'  => ($r['ok'] && ($r['resultado']['costo_unitario']['manual'] ?? false)) ? $costoManual : null,
         ]);
 
         // La tienda vende al precio final: el pedido de la tienda no suma IVA encima.

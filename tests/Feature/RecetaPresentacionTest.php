@@ -191,16 +191,15 @@ class RecetaPresentacionTest extends TestCase
             $this->markTestSkipped('el servicio de formulación no está configurado en este entorno');
         }
 
-        // Kardex en ml, se compra por litro a $10 y todavía sin costo promedio:
-        // así está el macerado de Rivet. El ml vale $0,01, no $10.
+        // Se usa en ml y el kardex va por litro a $10: el ml vale $0,01, no $10.
         $macerado = InventoryItem::withoutGlobalScopes()->create([
-            'empresa_id' => $this->empresa->id, 'nombre' => 'Macerado sin historia',
+            'empresa_id' => $this->empresa->id, 'nombre' => 'Macerado por litro',
             'codigo' => strtoupper(substr(md5(uniqid()), 0, 8)), 'type' => 'materia_prima',
             'measurement_unit_id' => $this->u['ml'], 'purchase_unit_id' => $this->u['l'],
-            'conversion_factor' => 1000, 'purchase_price' => 10, 'costo_promedio' => 0,
+            'conversion_factor' => 1000, 'purchase_price' => 10, 'costo_promedio' => 10,
             'stock_actual' => 0, 'saldo_valorado' => 0, 'activo' => true,
         ]);
-        $this->assertEquals(0.01, round($macerado->precioCompraPorUnidadStock(), 6));
+        $this->assertEquals(0.01, $macerado->costoPorUnidadDeUso()->toFloat());
 
         $p = ProductPresentation::create([
             'product_design_id' => $this->diseno->id, 'nombre' => 'Solo macerado',

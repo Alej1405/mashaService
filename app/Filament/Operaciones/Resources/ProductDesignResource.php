@@ -1042,32 +1042,17 @@ class ProductDesignResource extends Resource
     {
         if (!$item || $qty <= 0) return [0.0, '—'];
 
-        $precioCompra = (float) $item->purchase_price;
-        $factor       = max((float) ($item->conversion_factor ?? 1), 0.000001);
-        $suLabel      = $item->measurementUnit?->abreviatura ?? '';
-        $puLabel      = $item->purchaseUnit?->abreviatura ?? $suLabel;
-
-        // Si el ítem tiene presentación (ej. bidón de 20L), el precio es por presentación
-        // y el factor efectivo = conversion_factor × capacidad_presentación
-        // Ej: 1000 ml/litro × 20 litros/bidón = 20,000 ml/bidón → $4 / 20,000 = $0.0002/ml
-        if ($item->presentation_id) {
-            $pres            = $item->presentation;
-            $capacidadPres   = max((float) ($pres?->capacidad ?? 1), 0.000001);
-            $factorEfectivo  = $factor * $capacidadPres;
-            $costo           = $item->precioCompraPorUnidadStock() * $qty;
-            $presLabel       = $pres?->nombre ?? 'presentación';
-            $detalle         = "\${$precioCompra}/{$presLabel} ÷ {$factorEfectivo} × {$qty} {$suLabel}";
-        } elseif ($item->purchase_unit_id && $unitId == $item->purchase_unit_id) {
-            // Sin presentación, fórmula en unidad de compra → precio directo
-            $costo   = $precioCompra * $qty;
-            $detalle = "\${$precioCompra} × {$qty} {$puLabel}";
-        } else {
-            // Sin presentación, fórmula en unidad de stock → dividir por factor
-            $costo   = $item->precioCompraPorUnidadStock() * $qty;
-            $detalle = "\${$precioCompra} ÷ {$factor} × {$qty} {$suLabel}";
+        // Un solo registro: el costo sale del kardex (InventoryItem::costoPorUnidadDeUso).
+        // Si la línea viene en la unidad de compra, se lleva primero a la de uso.
+        $cantidadDeUso = \Brick\Math\BigDecimal::of((string) $qty);
+        if ($item->purchase_unit_id && $unitId == $item->purchase_unit_id && $item->purchase_unit_id !== $item->measurement_unit_id) {
+            $cantidadDeUso = $cantidadDeUso->multipliedBy($item->usoPorUnidadDeKardex());
         }
+        $porUnidad = $item->costoPorUnidadDeUso();
+        $costo = $cantidadDeUso->multipliedBy($porUnidad)->toScale(6, \Brick\Math\RoundingMode::HalfUp);
+        $uso = $item->measurementUnit?->abreviatura ?? '';
 
-        return [round($costo, 6), $detalle];
+        return [$costo->toFloat(), "{$cantidadDeUso} {$uso} × \${$porUnidad}"];
     }
 
     /**
