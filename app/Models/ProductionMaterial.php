@@ -10,7 +10,7 @@ class ProductionMaterial extends Model
     protected $guarded = [];
 
     protected $casts = [
-        'cantidad_consumida' => 'decimal:4',
+        'cantidad_consumida' => 'decimal:6',
         'costo_unitario' => 'decimal:4',
         'costo_total' => 'decimal:4',
     ];

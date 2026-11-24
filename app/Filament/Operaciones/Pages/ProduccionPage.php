@@ -196,7 +196,7 @@ class ProduccionPage extends Page
                                     if (!$item) continue;
 
                                     $cantNec   = $page->cantNecesariaStockPublic($line, $cantidad, $lote, $item);
-                                    $stock     = max(0, (float) $item->stock_actual);
+                                    $stock     = max(0, $item->stockEnUnidadDeUso()->toFloat());
                                     $gap       = max(0, $cantNec - $stock);
                                     $unitLabel = $item->measurementUnit?->abreviatura ?? '';
 
@@ -278,7 +278,7 @@ class ProduccionPage extends Page
                         $item = $line->inventoryItem;
                         if (!$item) continue;
                         $cantNec = $this->cantNecesariaStock($line, $cantEtapa, $lote, $item);
-                        $gap     = max(0, $cantNec - (float) $item->stock_actual);
+                        $gap     = max(0, $cantNec - $item->stockEnUnidadDeUso()->toFloat());
                         if ($gap > 0) {
                             // Convertir gap (unidades base) a unidades de presentación de compra
                             $purchPres = $item->presentation; // InventoryItem.presentation_id → ItemPresentation
@@ -525,7 +525,7 @@ class ProduccionPage extends Page
             if (!$item) continue;
 
             $cantNecStock  = $this->cantNecesariaStock($line, $totalUnidades, $lote, $item);
-            $stock         = max(0, (float) $item->stock_actual);
+            $stock         = max(0, $item->stockEnUnidadDeUso()->toFloat());
             $gap           = max(0, $cantNecStock - $stock);
             $unitLabel     = $item->measurementUnit?->abreviatura ?? '';
             $unitsCubiertas = $cantNecStock > 0 ? floor(($stock / $cantNecStock) * $totalUnidades) : $totalUnidades;

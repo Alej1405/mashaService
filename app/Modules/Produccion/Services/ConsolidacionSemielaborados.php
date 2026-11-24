@@ -69,7 +69,7 @@ class ConsolidacionSemielaborados
                 : null;
 
             $bajoPedido = (bool) $item->solo_bajo_pedido;
-            $stock      = max(0.0, (float) $item->stock_actual);
+            $stock      = max(0.0, $item->stockEnUnidadDeUso()->toFloat());
 
             // El stock manda: si no es bajo pedido, solo el faltante.
             $aPreparar = $bajoPedido ? $total : max(0.0, $total - $stock);

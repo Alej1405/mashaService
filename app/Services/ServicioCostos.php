@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\InventoryItem;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use App\Models\ProductFormulaLine;
 use App\Models\ProductPresentation;
 use App\Models\TarifaIva;
@@ -80,8 +82,9 @@ class ServicioCostos
             ->filter(fn (ProductFormulaLine $l) => $l->inventoryItem)
             ->map(fn (ProductFormulaLine $l) => [
                 'nombre'           => $l->inventoryItem->nombre,
-                'cantidad'         => round($this->cantidadEnKardex($l, $l->inventoryItem), 6),
-                'costo_unitario'   => round($this->costoPorUnidadKardex($l->inventoryItem), 8),
+                'cantidad'         => $this->cantidadEnUso($l, $l->inventoryItem),
+                // Costo de una unidad de USO (g, ml): el kardex está en la de compra.
+                'costo_unitario'   => (string) $l->inventoryItem->costoPorUnidadDeUso(),
                 'merma_porcentaje' => (float) ($l->merma_porcentaje ?? 0),
             ])->values()->all();
 
@@ -111,26 +114,18 @@ class ServicioCostos
         ];
     }
 
-    /** La línea de la receta llevada a la unidad del kardex del ítem (misma regla que producción). */
-    private function cantidadEnKardex(ProductFormulaLine $linea, InventoryItem $item): float
+    /** La línea de la receta en la unidad de USO del ítem: si la receta la pide en la de compra, se multiplica. */
+    private function cantidadEnUso(ProductFormulaLine $linea, InventoryItem $item): string
     {
-        $cantidad = (float) $linea->cantidad;
+        $cantidad = BigDecimal::of((string) $linea->cantidad);
 
         if ($linea->measurement_unit_id && $item->purchase_unit_id
             && $linea->measurement_unit_id === $item->purchase_unit_id
             && $item->purchase_unit_id !== $item->measurement_unit_id) {
-            return $cantidad * max((float) $item->conversion_factor, 0.000001);
+            $cantidad = $cantidad->multipliedBy($item->usoPorUnidadDeKardex());
         }
 
-        return $cantidad;
-    }
-
-    /** El costo real del kardex; si el ítem aún no tiene historia, el precio de compra por unidad de kardex. */
-    private function costoPorUnidadKardex(InventoryItem $item): float
-    {
-        return (float) $item->costo_promedio > 0
-            ? (float) $item->costo_promedio
-            : $item->precioCompraPorUnidadStock();
+        return (string) $cantidad->toScale(6, RoundingMode::HalfUp);
     }
 
     /** IVA general vigente hoy (código 4 del SRI); 15 si la tabla no lo tiene. */

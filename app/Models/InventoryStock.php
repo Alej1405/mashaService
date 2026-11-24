@@ -20,7 +20,7 @@ class InventoryStock extends Model
 
     protected $fillable = ['empresa_id', 'inventory_item_id', 'almacen_id', 'ubicacion_almacen_id', 'cantidad'];
 
-    protected $casts = ['cantidad' => 'decimal:4'];
+    protected $casts = ['cantidad' => 'decimal:6'];
 
     public function item(): BelongsTo
     {

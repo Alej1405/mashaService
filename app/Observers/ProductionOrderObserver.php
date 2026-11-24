@@ -37,7 +37,10 @@ class ProductionOrderObserver
                         $movimiento = $kardex->registrar([
                             'item'            => $material->inventoryItem,
                             'motivo'          => 'consumo_produccion',
-                            'cantidad'        => (float) $material->cantidad_consumida,
+                            // La receta consume en unidad de uso (g, ml): el kardex
+                            // lo lleva a la de compra (900 g → 0,9 kg).
+                            'cantidad'        => (string) $material->cantidad_consumida,
+                            'en_unidad_de_uso' => true,
                             'fecha'           => $order->fecha,
                             'ubicacion_id'    => $material->inventoryItem->ubicacion_almacen_id,
                             'documento'       => 'Consumo por producción ' . $order->referencia,

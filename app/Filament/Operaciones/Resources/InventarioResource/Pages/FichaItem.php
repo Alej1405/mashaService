@@ -66,7 +66,8 @@ class FichaItem extends ViewRecord
         return [
             'item'      => $item,
             'ubicacion' => $this->ubicacion(),
-            'unidad'    => $item->measurementUnit->abreviatura ?? $item->measurementUnit->nombre ?? '',
+            // El kardex y el stock se leen en la unidad de compra (la de la factura).
+            'unidad'    => $item->unidadDeKardex(),
             'bajo'      => $item->stock_minimo > 0 && $item->stock_actual < $item->stock_minimo,
             'kardex'    => InventoryMovement::withoutGlobalScopes()
                 ->where('inventory_item_id', $item->id)

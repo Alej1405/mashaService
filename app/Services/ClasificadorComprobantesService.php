@@ -292,8 +292,8 @@ class ClasificadorComprobantesService
                     app(KardexService::class)->registrar([
                         'item'            => InventoryItem::withoutGlobalScopes()->findOrFail($m->inventory_item_id),
                         'motivo'          => 'devolucion_compra',
-                        'cantidad'        => (float) $m->quantity,
-                        'costo_unitario'  => (float) $m->unit_price,
+                        'cantidad'        => (string) $m->quantity,
+                        'costo_unitario'  => (string) $m->unit_price,
                         'fecha'           => $compra->date->toDateString(),
                         'documento'       => "Compra {$compra->number}: se rehace con el detalle del XML",
                         'referencia_tipo' => 'purchase',

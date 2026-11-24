@@ -6,6 +6,8 @@ use App\Models\InventoryItem;
 use App\Models\InventoryMovement;
 use App\Models\InventoryStock;
 use App\Models\PeriodoContable;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,12 +37,22 @@ class KardexService
      */
     private const REVERSAS = ['devolucion_compra'];
 
+    /** Escalas: cantidades a 6 decimales, valores a 4, costos unitarios a 10. Redondeo a la mitad hacia arriba. */
+    private const CANTIDAD = 6;
+    private const VALOR = 4;
+    private const COSTO = 10;
+
     /**
      * Registra un movimiento y devuelve la fila del kardex ya valorada.
      *
+     * El kardex se lleva en la unidad de COMPRA del ítem (la de la factura). Quien
+     * mueve en la unidad de USO (producción: 900 g) lo dice con en_unidad_de_uso y
+     * aquí se convierte (900 g → 0,9 kg). Toda la aritmética es exacta (brick/math).
+     *
      * @param  array{
-     *   item: InventoryItem, motivo: string, cantidad: float, fecha: string,
-     *   costo_unitario?: float, valor?: float, almacen_id?: int, ubicacion_id?: int,
+     *   item: InventoryItem, motivo: string, cantidad: float|string, fecha: string,
+     *   en_unidad_de_uso?: bool, costo_unitario?: float|string, valor?: float|string,
+     *   almacen_id?: int, ubicacion_id?: int,
      *   ubicacion_destino_id?: int, documento?: string, referencia_tipo?: string,
      *   referencia_id?: int, lote?: string, acta?: array{numero: string, fecha: string, archivo?: string}
      * }  $datos
@@ -49,10 +61,13 @@ class KardexService
     {
         $item     = $datos['item'];
         $motivo   = $datos['motivo'];
-        $cantidad = round((float) $datos['cantidad'], 4);
         $fecha    = $datos['fecha'];
 
-        if ($cantidad <= 0) {
+        $cantidad = ! empty($datos['en_unidad_de_uso'])
+            ? $item->loadMissing('presentation')->aUnidadDeKardex((string) $datos['cantidad'])
+            : self::dec($datos['cantidad'])->toScale(self::CANTIDAD, RoundingMode::HalfUp);
+
+        if ($cantidad->isNegativeOrZero()) {
             throw new \InvalidArgumentException('La cantidad de un movimiento debe ser mayor que cero.');
         }
 
@@ -77,70 +92,75 @@ class KardexService
             $esEntrada = in_array($motivo, self::ENTRADAS, true);
             $esReversa = in_array($motivo, self::REVERSAS, true);
 
-            $cantidadAnterior = (float) $bloqueado->stock_actual;
-            $valorAnterior    = (float) $bloqueado->saldo_valorado;
-            $promedioAnterior = (float) $bloqueado->costo_promedio;
+            $cantidadAnterior = self::dec($bloqueado->stock_actual);
+            $valorAnterior    = self::dec($bloqueado->saldo_valorado);
+            $promedioAnterior = self::dec($bloqueado->costo_promedio);
 
             $valorMovimiento = null;
 
             if ($esEntrada) {
                 // Con el valor del documento (la base de la línea de compra), la entrada vale
-                // exactamente eso: 4.170 g por 9,42 no es 4.170 × 0,0023 = 9,59. El costo
-                // unitario se guarda con 10 decimales y sale de ahí, no al revés.
-                $valorMovimiento = isset($datos['valor']) ? round((float) $datos['valor'], 4) : null;
+                // exactamente eso. El costo unitario se guarda con 10 decimales y sale de ahí.
+                $valorMovimiento = isset($datos['valor']) ? self::dec($datos['valor'])->toScale(self::VALOR, RoundingMode::HalfUp) : null;
                 $costoUnitario = $valorMovimiento !== null
-                    ? round($valorMovimiento / $cantidad, 10)
-                    : round((float) ($datos['costo_unitario'] ?? 0), 10);
-                $valorMovimiento ??= round($cantidad * $costoUnitario, 4);
+                    ? $valorMovimiento->dividedBy($cantidad, self::COSTO, RoundingMode::HalfUp)
+                    : self::dec($datos['costo_unitario'] ?? 0)->toScale(self::COSTO, RoundingMode::HalfUp);
+                $valorMovimiento ??= $cantidad->multipliedBy($costoUnitario)->toScale(self::VALOR, RoundingMode::HalfUp);
 
-                if ($costoUnitario <= 0) {
+                if ($costoUnitario->isNegativeOrZero()) {
                     throw new \InvalidArgumentException(
                         'Una entrada sin costo unitario rompe el kardex: no hay valor que asignar a esas unidades.'
                     );
                 }
 
-                $cantidadNueva = round($cantidadAnterior + $cantidad, 4);
+                $cantidadNueva = $cantidadAnterior->plus($cantidad);
 
-                if ($valorAnterior <= 0 && $cantidadAnterior > 0) {
-                    // Hay stock pero sin valor: es el histórico que quedó sin
-                    // costear. Promediar contra cero lo único que hace es
-                    // inventar un costo más bajo del real, así que esta entrada
-                    // pone el costo de todo el saldo.
+                if ($valorAnterior->isNegativeOrZero() && $cantidadAnterior->isGreaterThan(0)) {
+                    // Hay stock pero sin valor: es el histórico que quedó sin costear.
+                    // Promediar contra cero inventaría un costo más bajo del real, así
+                    // que esta entrada pone el costo de todo el saldo.
                     $promedioNuevo = $costoUnitario;
-                    $valorNuevo    = round($cantidadNueva * $costoUnitario, 4);
+                    $valorNuevo    = $cantidadNueva->multipliedBy($costoUnitario)->toScale(self::VALOR, RoundingMode::HalfUp);
                 } else {
-                    $valorNuevo    = round($valorAnterior + $valorMovimiento, 4);
+                    $valorNuevo    = $valorAnterior->plus($valorMovimiento)->toScale(self::VALOR, RoundingMode::HalfUp);
                     // El promedio solo se mueve aquí.
-                    $promedioNuevo = $cantidadNueva > 0 ? round($valorNuevo / $cantidadNueva, 10) : 0.0;
+                    $promedioNuevo = $cantidadNueva->isGreaterThan(0)
+                        ? $valorNuevo->dividedBy($cantidadNueva, self::COSTO, RoundingMode::HalfUp)
+                        : BigDecimal::zero();
                 }
             } else {
-                if ($cantidad > $cantidadAnterior) {
+                if ($cantidad->isGreaterThan($cantidadAnterior)) {
                     throw new \RuntimeException(sprintf(
                         'No hay stock suficiente de %s: hay %s y se piden %s.',
                         $bloqueado->nombre, $cantidadAnterior, $cantidad
                     ));
                 }
 
+                $cantidadNueva = $cantidadAnterior->minus($cantidad);
+
                 if ($esReversa) {
                     // Sale al costo con el que entró: el promedio se recalcula
                     // sobre lo que queda, como si esa compra no hubiera existido.
-                    $costoUnitario = round((float) ($datos['costo_unitario'] ?? 0), 10);
+                    $costoUnitario = self::dec($datos['costo_unitario'] ?? 0)->toScale(self::COSTO, RoundingMode::HalfUp);
 
-                    if ($costoUnitario <= 0) {
+                    if ($costoUnitario->isNegativeOrZero()) {
                         throw new \InvalidArgumentException(
                             'Una devolución de compra necesita el costo con el que entró la mercadería.'
                         );
                     }
 
-                    $cantidadNueva = round($cantidadAnterior - $cantidad, 4);
-                    $valorNuevo    = round(max($valorAnterior - ($cantidad * $costoUnitario), 0), 4);
-                    $promedioNuevo = $cantidadNueva > 0 ? round($valorNuevo / $cantidadNueva, 10) : 0.0;
+                    $valorNuevo = $valorAnterior->minus($cantidad->multipliedBy($costoUnitario))->toScale(self::VALOR, RoundingMode::HalfUp);
+                    if ($valorNuevo->isNegative()) {
+                        $valorNuevo = BigDecimal::zero()->toScale(self::VALOR);
+                    }
+                    $promedioNuevo = $cantidadNueva->isGreaterThan(0)
+                        ? $valorNuevo->dividedBy($cantidadNueva, self::COSTO, RoundingMode::HalfUp)
+                        : BigDecimal::zero();
                 } else {
                     // La salida se valora al promedio vigente y no lo modifica.
                     $costoUnitario = $promedioAnterior;
-                    $cantidadNueva = round($cantidadAnterior - $cantidad, 4);
-                    $valorNuevo    = round($valorAnterior - ($cantidad * $costoUnitario), 4);
-                    $promedioNuevo = $cantidadNueva > 0 ? $promedioAnterior : 0.0;
+                    $valorNuevo    = $valorAnterior->minus($cantidad->multipliedBy($costoUnitario))->toScale(self::VALOR, RoundingMode::HalfUp);
+                    $promedioNuevo = $cantidadNueva->isGreaterThan(0) ? $promedioAnterior : BigDecimal::zero();
                 }
             }
 
@@ -151,12 +171,12 @@ class KardexService
                 'motivo'               => $motivo,
                 'almacen_id'           => $datos['almacen_id'] ?? null,
                 'ubicacion_almacen_id' => $datos['ubicacion_id'] ?? null,
-                'quantity'             => $cantidad,
-                'unit_price'           => $costoUnitario,
-                'total'                => $valorMovimiento ?? round($cantidad * $costoUnitario, 4),
-                'saldo_cantidad'       => $cantidadNueva,
-                'costo_promedio'       => $promedioNuevo,
-                'saldo_valor'          => $valorNuevo,
+                'quantity'             => (string) $cantidad,
+                'unit_price'           => (string) $costoUnitario,
+                'total'                => (string) ($valorMovimiento ?? $cantidad->multipliedBy($costoUnitario)->toScale(self::VALOR, RoundingMode::HalfUp)),
+                'saldo_cantidad'       => (string) $cantidadNueva,
+                'costo_promedio'       => (string) $promedioNuevo,
+                'saldo_valor'          => (string) $valorNuevo,
                 'lote'                 => $datos['lote'] ?? null,
                 'acta_numero'          => $datos['acta']['numero']  ?? null,
                 'acta_fecha'           => $datos['acta']['fecha']   ?? null,
@@ -170,27 +190,33 @@ class KardexService
             ]);
 
             $bloqueado->forceFill([
-                'stock_actual'   => $cantidadNueva,
-                'costo_promedio' => $promedioNuevo,
-                'saldo_valorado' => $valorNuevo,
+                'stock_actual'   => (string) $cantidadNueva,
+                'costo_promedio' => (string) $promedioNuevo,
+                'saldo_valorado' => (string) $valorNuevo,
             ])->save();
 
             $this->moverStockDeUbicacion(
                 $bloqueado,
                 $datos['almacen_id'] ?? null,
                 $datos['ubicacion_id'] ?? null,
-                $esEntrada ? $cantidad : -$cantidad,
+                $esEntrada ? $cantidad : $cantidad->negated(),
             );
 
             return $movimiento;
         });
     }
 
+    /** Un valor de la base o del llamador como decimal exacto (nunca pasa por float). */
+    private static function dec(BigDecimal|string|int|float|null $valor): BigDecimal
+    {
+        return BigDecimal::of(is_float($valor) ? (string) $valor : ($valor ?? 0));
+    }
+
     /**
      * Traslado entre ubicaciones: cambia dónde está, no cuánto vale.
      * Por eso no genera asiento contable ni toca el promedio.
      */
-    private function trasladar(InventoryItem $item, float $cantidad, string $fecha, array $datos): InventoryMovement
+    private function trasladar(InventoryItem $item, BigDecimal $cantidad, string $fecha, array $datos): InventoryMovement
     {
         $origen  = $datos['ubicacion_id'] ?? null;
         $destino = $datos['ubicacion_destino_id'] ?? null;
@@ -199,16 +225,16 @@ class KardexService
             throw new \InvalidArgumentException('Un traslado necesita una ubicación de origen y otra distinta de destino.');
         }
 
-        $disponible = (float) InventoryStock::withoutGlobalScopes()
+        $disponible = self::dec(InventoryStock::withoutGlobalScopes()
             ->where('inventory_item_id', $item->id)
             ->where('ubicacion_almacen_id', $origen)
-            ->value('cantidad');
+            ->value('cantidad'));
 
-        if ($cantidad > $disponible) {
+        if ($cantidad->isGreaterThan($disponible)) {
             throw new \RuntimeException("En esa ubicación solo hay {$disponible} y se piden {$cantidad}.");
         }
 
-        $this->moverStockDeUbicacion($item, $datos['almacen_id'] ?? null, $origen, -$cantidad);
+        $this->moverStockDeUbicacion($item, $datos['almacen_id'] ?? null, $origen, $cantidad->negated());
         $this->moverStockDeUbicacion($item, $datos['almacen_destino_id'] ?? ($datos['almacen_id'] ?? null), $destino, $cantidad);
 
         return InventoryMovement::create([
@@ -218,19 +244,19 @@ class KardexService
             'motivo'               => 'traslado',
             'almacen_id'           => $datos['almacen_id'] ?? null,
             'ubicacion_almacen_id' => $origen,
-            'quantity'             => $cantidad,
-            'unit_price'           => (float) $item->costo_promedio,
+            'quantity'             => (string) $cantidad,
+            'unit_price'           => (string) self::dec($item->costo_promedio),
             'total'                => 0,
-            'saldo_cantidad'       => (float) $item->stock_actual,
-            'costo_promedio'       => (float) $item->costo_promedio,
-            'saldo_valor'          => (float) $item->saldo_valorado,
+            'saldo_cantidad'       => (string) self::dec($item->stock_actual),
+            'costo_promedio'       => (string) self::dec($item->costo_promedio),
+            'saldo_valor'          => (string) self::dec($item->saldo_valorado),
             'description'          => $datos['documento'] ?? 'Traslado interno',
             'date'                 => $fecha,
             'user_id'              => auth()->id(),
         ]);
     }
 
-    private function moverStockDeUbicacion(InventoryItem $item, ?int $almacenId, ?int $ubicacionId, float $delta): void
+    private function moverStockDeUbicacion(InventoryItem $item, ?int $almacenId, ?int $ubicacionId, BigDecimal $delta): void
     {
         $almacenId ??= $this->almacenDeLaUbicacion($ubicacionId);
 
@@ -247,7 +273,7 @@ class KardexService
             ['empresa_id' => $item->empresa_id, 'cantidad' => 0],
         );
 
-        $fila->cantidad = round((float) $fila->cantidad + $delta, 4);
+        $fila->cantidad = (string) self::dec($fila->cantidad)->plus($delta)->toScale(self::CANTIDAD, RoundingMode::HalfUp);
         $fila->save();
     }
 

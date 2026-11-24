@@ -122,7 +122,7 @@ class RegistrarMovimiento extends Page implements HasForms
                     ->minValue(0.0001)
                     ->step('any')
                     ->required()
-                    ->suffix(fn (Forms\Get $get) => InventoryItem::find($get('item'))?->measurementUnit?->abreviatura)
+                    ->suffix(fn (Forms\Get $get) => InventoryItem::find($get('item'))?->unidadDeKardex())
                     ->helperText('En la unidad de consumo del ítem, no en la de compra.'),
 
                 Forms\Components\Select::make('almacen_id')
@@ -198,7 +198,7 @@ class RegistrarMovimiento extends Page implements HasForms
             return null;
         }
 
-        $unidad = $item->measurementUnit?->abreviatura ?? '';
+        $unidad = $item->unidadDeKardex();
 
         return sprintf(
             'Hay %s %s · costo promedio $ %s · valor en bodega $ %s',
@@ -235,7 +235,7 @@ class RegistrarMovimiento extends Page implements HasForms
             $movimiento = app(KardexService::class)->registrar([
                 'item'                 => $item,
                 'motivo'               => $datos['motivo'],
-                'cantidad'             => (float) $datos['cantidad'],
+                'cantidad'             => (string) $datos['cantidad'],
                 'fecha'                => $datos['fecha'],
                 'costo_unitario'       => (float) ($datos['costo_unitario'] ?? 0),
                 'almacen_id'           => $datos['almacen_id'] ?? null,
@@ -265,8 +265,8 @@ class RegistrarMovimiento extends Page implements HasForms
             ->title('Movimiento registrado')
             ->body(sprintf(
                 'Quedan %s %s · costo promedio $ %s',
-                rtrim(rtrim(number_format((float) $movimiento->saldo_cantidad, 4, ',', '.'), '0'), ','),
-                $item->measurementUnit?->abreviatura ?? '',
+                rtrim(rtrim(number_format((float) $movimiento->saldo_cantidad, 6, ',', '.'), '0'), ','),
+                $item->unidadDeKardex(),
                 number_format((float) $movimiento->costo_promedio, 4, ',', '.'),
             ))
             ->success()

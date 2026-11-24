@@ -163,8 +163,8 @@ class ServicioFormulacion
                 'nombre'          => $i->nombre,
                 'tipo'            => $i->type,
                 'unidad_id'       => $i->measurement_unit_id,
-                // Por unidad del kardex: el precio de compra viene por litro o por kilo.
-                'costo_unitario'  => (float) ($i->costo_promedio > 0 ? $i->costo_promedio : $i->precioCompraPorUnidadStock()),
+                // Por unidad de USO (la del ítem): el kardex y el precio de compra van por kilo o litro.
+                'costo_unitario'  => (string) $i->costoPorUnidadDeUso(),
                 'presentacion_id' => $i->product_presentation_id,
             ])->all();
     }

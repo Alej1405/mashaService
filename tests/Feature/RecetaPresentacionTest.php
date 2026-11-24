@@ -134,16 +134,27 @@ class RecetaPresentacionTest extends TestCase
         $this->assertSame(108.0, $c['Azúcar invertido']);     // 24 × 0,375 × 12
     }
 
-    public function test_sin_capacidad_no_inventa_y_avisa(): void
+    public function test_con_varias_presentaciones_sin_capacidad_no_inventa_y_avisa(): void
     {
+        $this->diseno->update(['tiene_multiples_presentaciones' => true]);
         $p = $this->presentacion('Pinteño sin capacidad', null);
 
         $this->assertSame(['Botella 750' => 1.0], $this->cantidades($p));
         $this->assertNotNull(RecetaPresentacion::aviso($p->fresh()));
     }
 
+    public function test_con_una_sola_presentacion_es_la_receta_completa(): void
+    {
+        // Filtro «¿Tiene múltiples presentaciones?» desactivado: sin capacidad, el producto es la receta entera.
+        $c = $this->cantidades($this->presentacion('Pinteño único', null));
+
+        $this->assertSame(340.0, $c['Macerado de sunfo']);
+        $this->assertSame(660.0, $c['Agua']);
+    }
+
     public function test_unidades_distintas_no_se_mezclan(): void
     {
+        $this->diseno->update(['tiene_multiples_presentaciones' => true]);
         // Capacidad en litros y base en mililitros: sin conversión, no se escala.
         $p = $this->presentacion('Pinteño en litros', 0.75);
         $p->update(['measurement_unit_id' => $this->u['l']]);

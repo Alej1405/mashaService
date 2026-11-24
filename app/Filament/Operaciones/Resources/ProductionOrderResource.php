@@ -209,8 +209,8 @@ class ProductionOrderResource extends Resource
                                     ->hint(function (Get $get) {
                                         $item = InventoryItem::find($get('inventory_item_id'));
                                         if (!$item) return null;
-                                        $unidad = $item->measurementUnit?->abreviatura ?? '';
-                                        return "Stock: {$item->stock_actual} {$unidad}";
+                                        // El stock está en la unidad del kardex (la de compra).
+                                        return 'Stock: ' . rtrim(rtrim((string) $item->stock_actual, '0'), '.') . ' ' . $item->unidadDeKardex();
                                     })
                                     ->hintColor(fn (Get $get) => ($item = InventoryItem::find($get('inventory_item_id')))
                                         ? ($item->stock_actual <= ($item->stock_minimo ?? 0) ? 'danger' : 'success')
@@ -344,7 +344,7 @@ class ProductionOrderResource extends Resource
                             $item = $material->inventoryItem;
                             if (!$item) continue;
                             $necesita = (float) $material->cantidad_consumida;
-                            $disponible = (float) $item->stock_actual;
+                            $disponible = $item->stockEnUnidadDeUso()->toFloat();
                             if ($disponible < $necesita) {
                                 $unidad = $item->measurementUnit?->abreviatura ?? '';
                                 $falta = $necesita - $disponible;
@@ -370,7 +370,7 @@ class ProductionOrderResource extends Resource
                         foreach ($record->materials as $material) {
                             $item = $material->inventoryItem;
                             if (!$item) continue;
-                            if ((float) $item->stock_actual < (float) $material->cantidad_consumida) {
+                            if ($item->stockEnUnidadDeUso()->toFloat() < (float) $material->cantidad_consumida) {
                                 Notification::make()
                                     ->title('Stock Insuficiente')
                                     ->danger()

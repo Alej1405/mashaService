@@ -192,24 +192,17 @@ class AccountingService
                 //    de valoración no se aplicaba nunca. Ahora entra por el
                 //    kardex, que recalcula el promedio y deja el saldo escrito.
                 if ($item->inventoryItem) {
-                    // Si el ítem tiene presentación, la cantidad comprada es en unidades de presentación.
-                    // factor = capacidad_presentación × factor_conversion (p.ej. botellón 20L × 1000 ml/L = 20000 ml)
-                    $pres   = $item->inventoryItem->loadMissing('presentation')->presentation;
-                    $factor = $pres
-                        ? (float) $pres->capacidad * max((float) $pres->factor_conversion, 1.0)
-                        : max((float) ($item->inventoryItem->conversion_factor ?? 1), 1.0);
-
-                    $stockQty = round($item->quantity * $factor, 6);
-
+                    // El kardex se lleva en la unidad de compra: entra tal como la factura
+                    // (10 fundas de 2 kg, 1 bidón de 20 l). La conversión a la unidad de
+                    // uso la hace el kardex cuando producción consume en gramos o ml.
                     app(KardexService::class)->registrar([
                         'item'            => $item->inventoryItem,
                         'motivo'          => 'compra',
-                        'cantidad'        => $stockQty,
-                        // El costo por unidad de consumo: el IVA no es costo del
-                        // inventario, por eso va el precio sin impuesto.
-                        'costo_unitario'  => $factor > 0 ? $item->unit_price / $factor : (float) $item->unit_price,
+                        'cantidad'        => (string) $item->quantity,
+                        // El IVA no es costo del inventario: va el precio sin impuesto.
+                        'costo_unitario'  => (string) $item->unit_price,
                         // El valor exacto de la línea: el costo unitario sale de aquí, sin redondeo.
-                        'valor'           => (float) $item->subtotal,
+                        'valor'           => (string) $item->subtotal,
                         'fecha'           => $purchase->date,
                         'ubicacion_id'    => $item->inventoryItem->ubicacion_almacen_id,
                         'documento'       => 'Compra ' . $purchase->number,

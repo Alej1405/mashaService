@@ -140,7 +140,7 @@ class ProductionOrder extends Model
         foreach ($ordenes as $orden) {
             $todosDisponibles = $orden->materials->every(
                 fn ($m) => $m->inventoryItem
-                    && (float) $m->inventoryItem->stock_actual >= (float) $m->cantidad_consumida
+                    && $m->inventoryItem->stockEnUnidadDeUso()->toFloat() >= (float) $m->cantidad_consumida
             );
 
             if ($todosDisponibles) {

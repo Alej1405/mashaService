@@ -40,10 +40,10 @@ class InventoryMovement extends Model
     protected $casts = [
         'date'           => 'date',
         'acta_fecha'     => 'date',
-        'quantity'       => 'decimal:4',
+        'quantity'       => 'decimal:6',
         'unit_price'     => 'decimal:10',
         'total'          => 'decimal:4',
-        'saldo_cantidad' => 'decimal:4',
+        'saldo_cantidad' => 'decimal:6',
         'costo_promedio' => 'decimal:10',
         'saldo_valor'    => 'decimal:4',
     ];

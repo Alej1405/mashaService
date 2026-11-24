@@ -559,25 +559,20 @@ class PurchaseResource extends Resource
                         ->requiresConfirmation()
                         ->action(function (Purchase $record) {
                             DB::transaction(function () use ($record) {
-                                foreach ($record->items as $item) {
-                                    $pres   = $item->inventoryItem?->loadMissing('presentation')->presentation;
-                                    $factor = $pres
-                                        ? (float) $pres->capacidad * max((float) $pres->factor_conversion, 1.0)
-                                        : max((float) ($item->inventoryItem?->conversion_factor ?? 1), 1.0);
-
-                                    $stockQty = round($item->quantity * $factor, 6);
-
-                                    // La anulación sale al costo con el que entró
-                                    // esa compra, no al promedio de hoy: es la
-                                    // reversa de una entrada, y el kardex la trata
-                                    // como tal recalculando el promedio.
+                                // La anulación saca exactamente lo que entró con esa compra
+                                // (sus movimientos del kardex), en la misma unidad y al costo
+                                // con el que entró, no al promedio de hoy.
+                                $entradas = \App\Models\InventoryMovement::where('reference_type', 'purchase')
+                                    ->where('reference_id', $record->id)->where('motivo', 'compra')->get();
+                                foreach ($entradas as $m) {
+                                    $inventario = \App\Models\InventoryItem::withoutGlobalScopes()->findOrFail($m->inventory_item_id);
                                     app(\App\Services\KardexService::class)->registrar([
-                                        'item'            => $item->inventoryItem,
+                                        'item'            => $inventario,
                                         'motivo'          => 'devolucion_compra',
-                                        'cantidad'        => $stockQty,
-                                        'costo_unitario'  => $factor > 0 ? $item->unit_price / $factor : (float) $item->unit_price,
+                                        'cantidad'        => (string) $m->quantity,
+                                        'costo_unitario'  => (string) $m->unit_price,
                                         'fecha'           => now()->toDateString(),
-                                        'ubicacion_id'    => $item->inventoryItem->ubicacion_almacen_id,
+                                        'ubicacion_id'    => $inventario->ubicacion_almacen_id,
                                         'documento'       => 'Anulación de compra ' . $record->number,
                                         'referencia_tipo' => 'purchase_void',
                                         'referencia_id'   => $record->id,

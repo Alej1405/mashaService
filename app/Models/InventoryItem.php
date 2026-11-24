@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Model;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -114,24 +116,69 @@ class InventoryItem extends Model
         return $this->hasMany(InventoryItemFile::class);
     }
 
-    /**
-     * El precio de compra llevado a la unidad del kardex.
-     *
-     * `purchase_price` es por unidad de compra (el litro, el kilo) o, si el ítem
-     * se compra en una presentación, por presentación (el bidón de 20 l). El
-     * kardex cuenta en su unidad (ml, g), así que se divide por el factor y, si
-     * hay presentación, también por su capacidad. Macerado a $10 el litro con
-     * kardex en ml: $0,01 el ml, no $10.
+    /*
+     * Unidades: el kardex se lleva en la unidad de COMPRA (la de la factura:
+     * kilos, libras, el bidón de 20 l), para que cada entrada se lea igual que
+     * su factura. Las recetas y producción hablan en la unidad de USO
+     * (measurement_unit_id: g, ml). La conversión entre las dos vive solo aquí,
+     * con aritmética exacta (brick/math): nada de float en cantidades ni dinero.
      */
-    public function precioCompraPorUnidadStock(): float
-    {
-        $factor = max((float) ($this->conversion_factor ?? 1), 0.000001);
 
-        if ($this->presentation_id) {
-            $factor *= max((float) ($this->presentation?->capacidad ?? 1), 0.000001);
+    /** Cuántas unidades de uso trae una unidad del kardex: 1 kg = 1000 g; bidón 20 l × 1000 = 20000 ml. */
+    public function usoPorUnidadDeKardex(): BigDecimal
+    {
+        if ($this->presentation_id && $this->presentation) {
+            $factor = BigDecimal::of((string) ($this->presentation->capacidad ?? 1))
+                ->multipliedBy(BigDecimal::of((string) max((float) $this->presentation->factor_conversion, 1.0)));
+        } else {
+            $factor = BigDecimal::of((string) ($this->conversion_factor ?? 1));
         }
 
-        return (float) $this->purchase_price / $factor;
+        return $factor->isGreaterThan(0) ? $factor : BigDecimal::one();
+    }
+
+    /** Cómo se llama la unidad del kardex: la presentación de compra, la unidad de compra o, si no hay, la de uso. */
+    public function unidadDeKardex(): string
+    {
+        if ($this->presentation_id && $this->presentation) {
+            return $this->presentation->nombre;
+        }
+
+        return $this->purchaseUnit?->abreviatura ?? $this->measurementUnit?->abreviatura ?? '';
+    }
+
+    /** Una cantidad en unidad de uso, llevada a la del kardex: 900 g → 0,900000 kg. */
+    public function aUnidadDeKardex(BigDecimal|string|int|float $cantidadDeUso): BigDecimal
+    {
+        return BigDecimal::of((string) $cantidadDeUso)
+            ->dividedBy($this->usoPorUnidadDeKardex(), 6, RoundingMode::HalfUp);
+    }
+
+    /** El stock del kardex expresado en unidad de uso: 0,1 kg → 100 g. */
+    public function stockEnUnidadDeUso(): BigDecimal
+    {
+        return BigDecimal::of((string) ($this->stock_actual ?? 0))
+            ->multipliedBy($this->usoPorUnidadDeKardex())->toScale(6, RoundingMode::HalfUp);
+    }
+
+    /**
+     * Costo de UNA unidad de uso: el costo promedio del kardex (por unidad de
+     * compra) o, sin historia, el precio de compra; dividido para el factor.
+     * Azúcar a $0,95 el kg → $0,00095 el g.
+     */
+    public function costoPorUnidadDeUso(): BigDecimal
+    {
+        $porUnidadDeKardex = (float) $this->costo_promedio > 0 ? $this->costo_promedio : ($this->purchase_price ?? 0);
+
+        return BigDecimal::of((string) $porUnidadDeKardex)
+            ->dividedBy($this->usoPorUnidadDeKardex(), 10, RoundingMode::HalfUp);
+    }
+
+    /** El precio de compra por unidad de uso (sin mirar el kardex). */
+    public function precioCompraPorUnidadStock(): float
+    {
+        return BigDecimal::of((string) ($this->purchase_price ?? 0))
+            ->dividedBy($this->usoPorUnidadDeKardex(), 10, RoundingMode::HalfUp)->toFloat();
     }
 
     public function getStockBajoAttribute(): bool
