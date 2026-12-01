@@ -471,7 +471,7 @@ class ProductDesignResource extends Resource
                                                     (bool) $get('../../pvp_incluye_iva'), fn (string $c, $v) => $set($c, $v))),
                                             TextInput::make('margen')
                                                 ->label('Margen')
-                                                ->numeric()->suffix('%')->minValue(0)->maxValue(99.99)
+                                                ->numeric()->suffix('%')->minValue(0)->maxValue(100) // 100 % = sin costo registrado (lo calcula el formulario)
                                                 ->live(onBlur: true)
                                                 ->afterStateUpdated(fn (callable $get, Set $set) => self::recalcularPrecio('margen',
                                                     ['presentacion_id' => $get('presentacion_id'), 'margen' => $get('margen'), 'pvp' => $get('pvp'), 'costo_manual' => $get('costo_manual')],
