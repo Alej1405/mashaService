@@ -17,6 +17,6 @@ class EditStoreProduct extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [DeleteAction::make()];
+        return [\App\Filament\Compartido\BorradoSeguro::eliminar(DeleteAction::make())];
     }
 }

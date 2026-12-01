@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ProductPresentation extends Model
 {
+    use \App\Traits\ProtegidoPorVentas;
+
     protected $fillable = [
         'product_design_id',
         'nombre',

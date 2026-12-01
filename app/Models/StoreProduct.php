@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 class StoreProduct extends Model
 {
     use HasEmpresa;
+    use \App\Traits\ProtegidoPorVentas;
 
     protected $fillable = [
         'empresa_id',

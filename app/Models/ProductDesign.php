@@ -12,6 +12,7 @@ use App\Models\InventoryItem;
 class ProductDesign extends Model
 {
     use HasEmpresa;
+    use \App\Traits\ProtegidoPorVentas;
 
     protected $fillable = [
         'empresa_id',

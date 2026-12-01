@@ -523,7 +523,7 @@ class InventarioResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    \App\Filament\Compartido\BorradoSeguro::eliminarVarios(Tables\Actions\DeleteBulkAction::make()),
                 ]),
             ]);
     }

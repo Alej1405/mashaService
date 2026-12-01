@@ -14,7 +14,7 @@ class EditProductDesign extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [DeleteAction::make()];
+        return [\App\Filament\Compartido\BorradoSeguro::eliminar(DeleteAction::make())];
     }
 
     /** Precios de cada presentación: se guardan aparte (van a la presentación y a la tienda). */

@@ -54,4 +54,17 @@ return Application::configure(basePath: dirname(__DIR__))
                 'navegador' => str(request()->userAgent())->limit(120)->value(),
             ];
         });
+
+        // Un producto con ventas no se elimina (ProtegidoPorVentas): fuera de las
+        // pantallas de Filament, que avisan antes, la API y los formularios reciben
+        // el motivo en lugar de un error 500.
+        $exceptions->render(function (\App\Exceptions\ProductoConVentas $e, \Illuminate\Http\Request $request) {
+            if ($request->is('livewire/*')) {
+                return null;
+            }
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->withErrors(['producto' => $e->getMessage()]);
+        });
     })->create();

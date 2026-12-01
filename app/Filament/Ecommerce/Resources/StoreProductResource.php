@@ -170,8 +170,8 @@ class StoreProductResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([TernaryFilter::make('publicado')->label('Publicado')])
-            ->actions([EditAction::make(), DeleteAction::make()])
-            ->bulkActions([\Filament\Tables\Actions\BulkActionGroup::make([\Filament\Tables\Actions\DeleteBulkAction::make()])]);
+            ->actions([EditAction::make(), \App\Filament\Compartido\BorradoSeguro::eliminar(DeleteAction::make())])
+            ->bulkActions([\Filament\Tables\Actions\BulkActionGroup::make([\App\Filament\Compartido\BorradoSeguro::eliminarVarios(\Filament\Tables\Actions\DeleteBulkAction::make())])]);
     }
 
     public static function getEloquentQuery(): Builder

@@ -345,7 +345,7 @@ class StoreProductResource extends Resource
             ])
             ->actions([
                 EditAction::make(),
-                DeleteAction::make(),
+                \App\Filament\Compartido\BorradoSeguro::eliminar(DeleteAction::make()),
             ])
             ->bulkActions([
                 \App\Filament\Compartido\VisibilidadProducto::accionMasiva(),

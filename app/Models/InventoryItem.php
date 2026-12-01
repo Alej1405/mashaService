@@ -13,6 +13,7 @@ use App\Traits\HasEmpresa;
 class InventoryItem extends Model
 {
     use HasEmpresa;
+    use \App\Traits\ProtegidoPorVentas;
 
     protected static function booted()
     {
