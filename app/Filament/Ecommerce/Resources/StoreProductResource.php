@@ -119,7 +119,14 @@ class StoreProductResource extends Resource
                 ]),
 
                 Tab::make('Precios')->schema([
-                    TextInput::make('precio_venta')->label('Precio con IVA')->helperText('Lo que paga el cliente, con IVA incluido.')->numeric()->prefix('$')->required()->columnSpan(1),
+                    TextInput::make('precio_venta')->label('Precio con IVA')->numeric()->prefix('$')->columnSpan(1)
+                        ->required(fn ($record) => ! $record?->product_presentation_id)
+                        // Con diseño, el precio es informativo: se define en el diseño de producto.
+                        ->disabled(fn ($record) => (bool) $record?->product_presentation_id)
+                        ->dehydrated(fn ($record) => ! $record?->product_presentation_id)
+                        ->helperText(fn ($record) => $record?->product_presentation_id
+                            ? 'Desde el diseño de producto.'
+                            : 'Lo que paga el cliente, con IVA incluido.'),
                     TextInput::make('precio_distribuidor')->label('Precio distribuidor')->numeric()->prefix('$')->default(0)->columnSpan(1),
                     TextInput::make('cantidad_minima_distribuidor')->label('Cant. mín. distribuidor')->numeric()->default(1)->columnSpan(1),
                 ])->columns(3),
