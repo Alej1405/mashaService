@@ -6,7 +6,6 @@ use App\Filament\Ecommerce\Resources\StoreOrderResource\Pages;
 use App\Models\Customer;
 use App\Models\StoreOrder;
 use App\Models\StoreProduct;
-use App\Services\StoreOrderService;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -116,20 +115,7 @@ class StoreOrderResource extends Resource
                 SelectFilter::make('estado_pago')->options(['pendiente'=>'Pendiente','aprobado'=>'Aprobado','fallido'=>'Fallido','reembolsado'=>'Reembolsado'])->native(false),
             ])
             ->actions([
-                Action::make('confirmar_pago')
-                    ->label('Confirmar pago')->icon('heroicon-o-check-badge')->color('success')
-                    ->visible(fn (StoreOrder $r) => !$r->sale_id && $r->estado_pago !== 'aprobado')
-                    ->requiresConfirmation()
-                    ->modalHeading('¿Confirmar pago?')
-                    ->modalDescription('Se creará una Venta en el ERP y se actualizará el inventario.')
-                    ->action(function (StoreOrder $record) {
-                        try {
-                            app(StoreOrderService::class)->confirmOrder($record);
-                            Notification::make()->title('Pago confirmado')->success()->send();
-                        } catch (\Exception $e) {
-                            Notification::make()->title('Error')->body($e->getMessage())->danger()->send();
-                        }
-                    }),
+                ...\App\Filament\Compartido\AccionesDeCobro::todas(),
                 Action::make('aceptar')
                     ->label('Aceptar pedido')->icon('heroicon-o-check-circle')->color('success')
                     ->visible(fn (StoreOrder $r) => in_array($r->estado, ['pendiente', 'pagado'], true))

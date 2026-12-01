@@ -4,12 +4,10 @@ namespace App\Filament\App\Resources;
 
 use App\Filament\App\Resources\StoreOrderResource\Pages;
 use App\Models\StoreOrder;
-use App\Services\StoreOrderService;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Form;
-use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\EditAction;
@@ -142,23 +140,7 @@ class StoreOrderResource extends Resource
                     ]),
             ])
             ->actions([
-                Action::make('confirmar_pago')
-                    ->label('Confirmar pago')
-                    ->icon('heroicon-o-check-badge')
-                    ->color('success')
-                    ->visible(fn (StoreOrder $record) =>
-                        !$record->sale_id && $record->estado_pago !== 'aprobado')
-                    ->requiresConfirmation()
-                    ->modalHeading('¿Confirmar pago?')
-                    ->modalDescription('Se creará una Venta en el ERP y se actualizará el stock e inventario contable.')
-                    ->action(function (StoreOrder $record) {
-                        try {
-                            app(StoreOrderService::class)->confirmOrder($record);
-                            Notification::make()->title('Pago confirmado')->success()->send();
-                        } catch (\Exception $e) {
-                            Notification::make()->title('Error')->body($e->getMessage())->danger()->send();
-                        }
-                    }),
+                ...\App\Filament\Compartido\AccionesDeCobro::todas(),
                 EditAction::make()->label('Estado'),
             ]);
     }

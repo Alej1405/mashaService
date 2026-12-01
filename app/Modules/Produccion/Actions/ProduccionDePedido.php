@@ -9,8 +9,6 @@ use App\Models\User;
 use App\Shared\Attributes\Documentado;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 /**
  * La producción de un pedido, de la planificación a la entrega del lote.
@@ -174,18 +172,10 @@ final class ProduccionDePedido
 
     private function avisar(StoreOrder $pedido, string $momento): void
     {
-        $pedido->loadMissing('empresa', 'customer', 'productionOrders.lineas');
-        $correo = $pedido->customer?->email;
+        $pedido = $pedido->fresh(['empresa', 'customer', 'productionOrders.lineas']);
 
-        if (! $correo) {
-            return;
-        }
-
-        try {
-            Mail::to($correo)->send(new PedidoProduccionMail($pedido->fresh(['empresa', 'customer', 'productionOrders.lineas']), $momento));
-        } catch (\Throwable $e) {
-            // El registro de producción no falla porque el correo no salga.
-            Log::error('No se pudo avisar al cliente del pedido', ['pedido' => $pedido->numero, 'momento' => $momento, 'error' => $e->getMessage()]);
-        }
+        app(\App\Shared\Actions\AvisarAlCliente::class)->enviar(
+            $pedido->customer?->email, new PedidoProduccionMail($pedido, $momento), "pedido {$pedido->numero} · {$momento}",
+        );
     }
 }

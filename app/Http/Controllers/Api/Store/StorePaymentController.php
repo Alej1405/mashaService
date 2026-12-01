@@ -20,7 +20,7 @@ class StorePaymentController extends Controller
     /**
      * Callback del gateway de pagos.
      * TODO: implementar webhook según el gateway seleccionado.
-     * Al recibir pago aprobado, llamar StoreOrderService::confirmOrder().
+     * La venta no nace aquí: nace al agregar la factura al pedido (FacturarPedido).
      */
     public function webhook(Request $request): JsonResponse
     {

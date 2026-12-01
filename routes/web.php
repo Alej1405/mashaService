@@ -21,6 +21,9 @@ Route::prefix('tienda/{slug}')->name('portal.')->group(function () {
         Route::get('/orders/create',  [\App\Http\Controllers\Portal\PortalController::class, 'orderCreate'])->name('orders.create');
         Route::post('/orders',        [\App\Http\Controllers\Portal\PortalController::class, 'orderStore'])->name('orders.store');
         Route::get('/orders/{id}',    [\App\Http\Controllers\Portal\PortalController::class, 'orderShow'])->name('orders.show')->whereNumber('id');
+        Route::get('/orders/{id}/factura', [\App\Http\Controllers\Portal\PortalController::class, 'orderFactura'])->name('orders.factura')->whereNumber('id');
+        Route::post('/orders/{id}/pagos',  [\App\Http\Controllers\Portal\PortalController::class, 'pagoStore'])->name('orders.pagos.store')->whereNumber('id');
+        Route::get('/orders/{id}/pagos/{cobro}', [\App\Http\Controllers\Portal\PortalController::class, 'pagoComprobante'])->name('orders.pagos.comprobante')->whereNumber(['id', 'cobro']);
         Route::get('/services',       [\App\Http\Controllers\Portal\PortalController::class, 'services'])->name('services');
         Route::get('/profile',        [\App\Http\Controllers\Portal\PortalController::class, 'profile'])->name('profile');
         Route::post('/profile',       [\App\Http\Controllers\Portal\PortalController::class, 'updateProfile'])->name('profile.update');
@@ -254,6 +257,14 @@ Route::get('/carta-preview/{slug}', function (string $slug) {
 
     return view("emails.carta-templates.{$template}", compact('empresa', 'carta', 'servicios', 'contacto'));
 })->name('carta.preview');
+
+// La factura de un pedido y el comprobante de un pago (archivos privados de la empresa).
+Route::middleware(['auth'])->group(function () {
+    Route::get('/erp/pedidos/{pedido}/factura', [\App\Http\Controllers\ArchivosDeCobroController::class, 'factura'])
+        ->whereNumber('pedido')->name('erp.pedido.factura');
+    Route::get('/erp/cobros/{cobro}/comprobante', [\App\Http\Controllers\ArchivosDeCobroController::class, 'comprobante'])
+        ->whereNumber('cobro')->name('erp.cobro.comprobante');
+});
 
 Route::get('/app/{empresa}/debts/{debt}/payments/print', [\App\Http\Controllers\DebtPrintController::class, 'paymentHistory'])
     ->middleware(['auth'])

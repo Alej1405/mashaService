@@ -180,13 +180,69 @@ class PortalController extends Controller
     {
         $empresa  = $this->empresa($slug);
         $customer = $this->customer($request);
+        $order    = $this->pedidoDelCliente($customer, $id)
+            ->load(['orderItems.product', 'coupon', 'historial', 'sale.cobros']);
 
-        $order = StoreOrder::withoutGlobalScopes()
-            ->with(['orderItems.product', 'coupon'])
-            ->where('customer_id', $customer->id)
-            ->findOrFail($id);
+        return view('portal.order-show', [
+            'empresa'  => $empresa,
+            'customer' => $customer,
+            'order'    => $order,
+            'saldo'    => $order->sale ? (float) $order->sale->saldoPorCobrar() : null,
+            'formas'   => \App\Models\Cobro::FORMAS,
+        ]);
+    }
 
-        return view('portal.order-show', compact('empresa', 'customer', 'order'));
+    /** El PDF de la factura del pedido. */
+    public function orderFactura(Request $request, string $slug, int $id)
+    {
+        $order = $this->pedidoDelCliente($this->customer($request), $id);
+        abort_unless($order->factura_pdf && \Illuminate\Support\Facades\Storage::disk('local')->exists($order->factura_pdf), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($order->factura_pdf, 'Factura ' . ($order->sale?->referencia ?? $order->numero) . '.pdf');
+    }
+
+    /** El cliente sube el comprobante de un pago: queda por confirmar por la empresa. */
+    public function pagoStore(Request $request, string $slug, int $id)
+    {
+        $customer = $this->customer($request);
+        $order    = $this->pedidoDelCliente($customer, $id)->load('sale');
+
+        $data = $request->validate([
+            'monto'       => 'required|numeric|min:0.01',
+            'fecha'       => 'required|date|before_or_equal:today',
+            'forma'       => 'required|in:' . implode(',', array_keys(\App\Models\Cobro::FORMAS)),
+            'nota'        => 'nullable|string|max:500',
+            'comprobante' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120|archivo_sin_codigo',
+        ], [
+            'comprobante.required' => 'Adjunta el comprobante del pago.',
+            'comprobante.mimes'    => 'El comprobante tiene que ser PDF, JPG o PNG.',
+            'comprobante.max'      => 'El comprobante pesa más de 5 MB.',
+        ]);
+
+        try {
+            app(\App\Modules\Cobros\Actions\GestionarCobro::class)
+                ->subirDelCliente($order, $customer, $data, $request->file('comprobante'));
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['pago' => $e->getMessage()])->withInput();
+        }
+
+        return redirect()->route('portal.orders.show', [$slug, $order->id])
+            ->with('success', 'Recibimos tu comprobante. Lo revisamos y te avisamos por correo cuando quede confirmado.');
+    }
+
+    /** El comprobante que el cliente subió (solo los suyos). */
+    public function pagoComprobante(Request $request, string $slug, int $id, int $cobro)
+    {
+        $order = $this->pedidoDelCliente($this->customer($request), $id);
+        $c = \App\Models\Cobro::withoutGlobalScopes()->where('sale_id', $order->sale_id)->findOrFail($cobro);
+        abort_unless($c->comprobante && \Illuminate\Support\Facades\Storage::disk('local')->exists($c->comprobante), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($c->comprobante);
+    }
+
+    private function pedidoDelCliente(Customer $customer, int $id): StoreOrder
+    {
+        return StoreOrder::withoutGlobalScopes()->where('customer_id', $customer->id)->findOrFail($id);
     }
 
     // ── Mi web (landing) ────────────────────────────────────────────────────

@@ -28,6 +28,8 @@ class StoreOrder extends Model
         'direccion_envio',
         'notas_cliente',
         'sale_id',
+        'factura_pdf',
+        'facturado_at',
     ];
 
     protected $casts = [
@@ -36,6 +38,7 @@ class StoreOrder extends Model
         'descuento'      => 'decimal:4',
         'total'          => 'decimal:4',
         'direccion_envio' => 'array',
+        'facturado_at'    => 'datetime',
     ];
 
     protected static function boot(): void
@@ -77,6 +80,15 @@ class StoreOrder extends Model
         return $this->hasMany(StoreOrderHistorial::class)->orderBy('ocurrido_en')->orderBy('id');
     }
 
+    /** Anota un paso en el historial del pedido, que es lo que el cliente ve en el portal. */
+    public function anotar(string $estado, ?string $nota = null): void
+    {
+        StoreOrderHistorial::create([
+            'empresa_id' => $this->empresa_id, 'store_order_id' => $this->id,
+            'estado' => $estado, 'ocurrido_en' => now(), 'user_id' => auth()->id(), 'nota' => $nota,
+        ]);
+    }
+
     /** Órdenes de producción del pedido: se fabrica bajo pedido. */
     public function productionOrders(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
@@ -89,8 +101,9 @@ class StoreOrder extends Model
         return $this->hasMany(ProduccionJornada::class, 'store_order_id')->orderBy('numero');
     }
 
+    /** La venta de su factura: por su id exacto, también desde el portal del cliente. */
     public function sale(): BelongsTo
     {
-        return $this->belongsTo(Sale::class);
+        return $this->belongsTo(Sale::class)->withoutGlobalScopes();
     }
 }

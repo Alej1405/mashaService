@@ -106,6 +106,9 @@ HTML;
             ? '<tr><td style="padding:0 40px 32px;text-align:center;">' . $botonesLinks . '</td></tr>'
             : '';
 
+        // El enlace al portal y su leyenda, los mismos de todos los correos al cliente.
+        $portalRow = view('emails.partials.portal', ['empresa' => $empresa])->render();
+
         return <<<HTML
 <!DOCTYPE html>
 <html lang="es">
@@ -195,6 +198,8 @@ HTML;
   {$credencialesBloque}
 
   {$botonesRow}
+
+  {$portalRow}
 
   <!-- Pie -->
   <tr>

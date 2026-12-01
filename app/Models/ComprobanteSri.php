@@ -80,6 +80,38 @@ class ComprobanteSri extends Model
     public const IVA_SIN_TARIFA = ['0', '6', '7'];
 
     /**
+     * Las columnas de un comprobante leído del XML autorizado. La contraparte es el
+     * emisor si lo recibimos (una compra) o el comprador si lo emitimos (una venta).
+     *
+     * @param  array<string, mixed>  $c  el comprobante como lo devuelve ServicioSri
+     * @param  'recibido'|'emitido'  $origen
+     */
+    public static function datosDesdeXml(array $c, string $origen): array
+    {
+        $bases = self::basesDesdeXml($c['impuestos'] ?? []);
+        [$establecimiento, $punto, $secuencial] = array_pad(explode('-', (string) $c['numero']), 3, null);
+        $contraparte = $origen === 'recibido'
+            ? ['identificacion' => $c['emisor']['ruc'] ?? null, 'razon_social' => $c['emisor']['razon_social'] ?? null]
+            : ['identificacion' => $c['comprador']['identificacion'] ?? null, 'razon_social' => $c['comprador']['razon_social'] ?? null];
+
+        return [
+            'origen'           => $origen,
+            'tipo_comprobante' => '01',
+            'fecha_emision'    => \Illuminate\Support\Carbon::createFromFormat('d/m/Y', $c['fecha_emision'])->toDateString(),
+            'numero'           => $c['numero'],
+            'establecimiento'  => $establecimiento,
+            'punto_emision'    => $punto,
+            'secuencial'       => $secuencial,
+            'base_gravada'     => $bases['base_gravada'],
+            'base_cero'        => $bases['base_cero'],
+            'iva'              => $bases['iva'],
+            'total'            => round((float) $c['importe_total'], 2),
+            'desglose'         => 'xml',
+            'importado_en'     => now(),
+        ] + $contraparte;
+    }
+
+    /**
      * Base gravada, base cero e IVA desde los impuestos del XML autorizado.
      *
      * @param  array<int, array{codigo?: string, codigo_porcentaje?: string, base_imponible?: string|float, valor?: string|float}>  $impuestos

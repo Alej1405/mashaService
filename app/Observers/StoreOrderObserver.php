@@ -3,7 +3,6 @@
 namespace App\Observers;
 
 use App\Models\StoreOrder;
-use App\Models\StoreOrderHistorial;
 use App\Modules\Ecommerce\Actions\RecepcionarPedido;
 
 class StoreOrderObserver
@@ -34,9 +33,6 @@ class StoreOrderObserver
     /** Cada cambio de estado queda en el historial con su fecha y quién lo hizo. */
     private function registrar(StoreOrder $order): void
     {
-        StoreOrderHistorial::create([
-            'empresa_id' => $order->empresa_id, 'store_order_id' => $order->id,
-            'estado' => $order->estado, 'ocurrido_en' => now(), 'user_id' => auth()->id(),
-        ]);
+        $order->anotar($order->estado);
     }
 }

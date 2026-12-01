@@ -11,6 +11,7 @@
       </td>
     </tr>
     @yield('cuerpo')
+    @include('emails.partials.portal')
     <tr>
       <td style="padding:16px 32px;background:#fafafa;border-top:1px solid #e4e4e7;">
         <p style="margin:0;font-size:12px;line-height:1.6;color:#a1a1aa;">

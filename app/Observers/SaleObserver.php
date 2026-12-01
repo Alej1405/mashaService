@@ -34,23 +34,8 @@ class SaleObserver
 
             // --- Lógica de Tesorería ---
             if ($sale->forma_pago === 'efectivo' && $sale->cash_register_id) {
-                $sesion = \App\Models\CashSession::where('cash_register_id', $sale->cash_register_id)
-                    ->where('estado', 'abierta')
-                    ->latest()->first();
-
-                \App\Models\CashMovement::create([
-                    'empresa_id'       => $sale->empresa_id,
-                    'cash_register_id' => $sale->cash_register_id,
-                    'cash_session_id'  => $sesion?->id,
-                    'tipo'             => 'ingreso',
-                    'origen'           => 'venta',
-                    'referencia_tipo'  => 'sale',
-                    'referencia_id'    => $sale->id,
-                    'journal_entry_id' => $journalEntry->id,
-                    'monto'            => $sale->total,
-                    'descripcion'      => 'Venta ' . $sale->referencia,
-                    'fecha'            => $sale->fecha,
-                ]);
+                \App\Models\CashMovement::ingreso($sale->empresa_id, $sale->cash_register_id, 'venta', 'sale', $sale->id,
+                    $journalEntry->id, $sale->total, 'Venta ' . $sale->referencia, $sale->fecha);
             }
 
             if ($sale->forma_pago === 'tarjeta' && $sale->credit_card_id) {

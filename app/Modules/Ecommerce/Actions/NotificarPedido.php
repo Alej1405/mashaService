@@ -6,12 +6,12 @@ use App\Mail\PedidoRecibidoMail;
 use App\Models\Empresa;
 use App\Models\StoreOrder;
 use App\Modules\Soporte\Queries\DestinatariosSoporte;
+use App\Shared\Actions\AvisarAlCliente;
 use App\Shared\Attributes\Documentado;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 /**
@@ -51,24 +51,35 @@ final class NotificarPedido
         $this->telegram($order, $this->destinatarios->chats($usuarios), $this->texto($order, $ordenes, $sinDiseno));
     }
 
-    private function confirmarAlCliente(StoreOrder $order): void
+    /** El cliente subió el comprobante de un pago desde el portal: alguien tiene que confirmarlo. */
+    public function pagoPorConfirmar(StoreOrder $order, \App\Models\Cobro $cobro): void
     {
-        $correo = $order->customer?->email;
-        $empresa = Empresa::find($order->empresa_id);
+        $usuarios = $this->destinatarios->empresa($order->empresa_id);
 
-        if (! $correo || ! $empresa) {
+        if ($usuarios->isEmpty()) {
             return;
         }
 
-        $numero = $order->numero;
+        $cliente = $order->customer?->nombre_completo ?? 'Cliente';
+        $monto = '$' . number_format((float) $cobro->monto, 2);
 
-        dispatch(function () use ($correo, $order, $empresa, $numero) {
-            try {
-                Mail::to($correo)->send(new PedidoRecibidoMail($order, $empresa));
-            } catch (\Throwable $e) {
-                Log::warning('No se pudo enviar al cliente la confirmación del pedido', ['pedido' => $numero, 'error' => $e->getMessage()]);
-            }
-        })->afterResponse();
+        Notification::make()->title("Pago por confirmar · {$cliente}")
+            ->body("{$order->numero}: comprobante por {$monto} ({$cobro->formaLegible()}). Confírmalo en Tienda › Pedidos.")
+            ->icon('heroicon-o-banknotes')->iconColor('warning')
+            ->sendToDatabase($usuarios);
+
+        $this->telegram($order, $this->destinatarios->chats($usuarios),
+            "💵 Pago por confirmar · {$order->numero}\n{$cliente}\n{$monto} ({$cobro->formaLegible()}) del {$cobro->fecha->format('d/m/Y')}\n\nConfírmalo en el ERP: Tienda › Pedidos.",
+            'pago_por_confirmar');
+    }
+
+    private function confirmarAlCliente(StoreOrder $order): void
+    {
+        $empresa = Empresa::find($order->empresa_id);
+
+        if ($empresa) {
+            app(AvisarAlCliente::class)->enviar($order->customer?->email, new PedidoRecibidoMail($order, $empresa), "pedido {$order->numero} recibido");
+        }
     }
 
     private function texto(StoreOrder $order, Collection $ordenes, array $sinDiseno): string
@@ -96,7 +107,7 @@ final class NotificarPedido
         return $texto;
     }
 
-    private function telegram(StoreOrder $order, array $chats, string $texto): void
+    private function telegram(StoreOrder $order, array $chats, string $texto, string $evento = 'pedido_recibido'): void
     {
         $url = config('services.n8n.webhook_compras');
 
@@ -104,7 +115,7 @@ final class NotificarPedido
             return;
         }
 
-        $payload = ['evento' => 'pedido_recibido', 'destinatarios' => $chats, 'texto' => $texto, 'botones' => []];
+        $payload = ['evento' => $evento, 'destinatarios' => $chats, 'texto' => $texto, 'botones' => []];
         $secreto = (string) config('n8n.secret');
         $numero = $order->numero;
 

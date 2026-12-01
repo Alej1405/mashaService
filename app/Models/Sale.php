@@ -97,4 +97,22 @@ class Sale extends Model
     {
         return $this->belongsTo(User::class, 'confirmado_por');
     }
+
+    /** Los pagos del cliente contra esta venta (solo las ventas a crédito los tienen). */
+    public function cobros(): HasMany
+    {
+        return $this->hasMany(Cobro::class)->withoutGlobalScopes()->orderBy('fecha')->orderBy('id');
+    }
+
+    /** Lo que falta cobrar: el total menos los cobros confirmados. Una venta de contado ya está cobrada. */
+    public function saldoPorCobrar(): string
+    {
+        if ($this->forma_pago !== 'credito' || $this->estado !== 'confirmado') {
+            return '0.00';
+        }
+
+        $cobrado = (string) $this->cobros()->where('estado', Cobro::CONFIRMADO)->sum('monto');
+
+        return bcsub((string) $this->total, $cobrado, 2);
+    }
 }

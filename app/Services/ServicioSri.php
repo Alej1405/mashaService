@@ -322,23 +322,39 @@ class ServicioSri
      */
     public function claveDesdeFoto(string $imagen): array
     {
+        return $this->claveDesde('/comprobantes/foto', ['imagen' => base64_encode($imagen)], 'la foto');
+    }
+
+    /**
+     * Saca la clave de acceso del PDF de un RIDE (el que el facturador le envía al
+     * cliente): del texto del PDF, o de sus imágenes si es escaneado.
+     *
+     * @return array{ok: bool, clave?: string, cod_doc?: string, ruc_emisor?: string, numero?: string, metodo?: string, error?: string}
+     */
+    public function claveDesdePdf(string $pdf): array
+    {
+        return $this->claveDesde('/comprobantes/pdf', ['pdf' => base64_encode($pdf)], 'el PDF');
+    }
+
+    /** Lo común de leer la clave de un archivo: el servicio responde ok=false si lo abrió y no la encontró. */
+    private function claveDesde(string $ruta, array $datos, string $queEs): array
+    {
         if (! $this->configurado()) {
             return ['ok' => false, 'error' => 'El microservicio del SRI no está configurado.'];
         }
 
         try {
-            $r = $this->peticion()->timeout(90)->post($this->url() . '/comprobantes/foto', ['imagen' => base64_encode($imagen)]);
+            $r = $this->peticion()->timeout(90)->post($this->url() . $ruta, $datos);
             if (in_array($r->status(), [413, 422], true)) {
-                return ['ok' => false, 'error' => (string) ($r->json('detail') ?? 'La foto no se pudo leer.')];
+                return ['ok' => false, 'error' => (string) ($r->json('detail') ?? "No se pudo leer {$queEs}.")];
             }
             if (! $r->successful()) {
                 return ['ok' => false, 'error' => 'El servicio respondió ' . $r->status() . '.'];
             }
 
-            // El servicio responde ok=false cuando la foto se abrió pero no tenía clave.
             return (array) $r->json();
         } catch (\Throwable $e) {
-            Log::error('microservicio SRI: clave desde foto', ['error' => $e->getMessage()]);
+            Log::error("microservicio SRI: clave desde {$queEs}", ['error' => $e->getMessage()]);
 
             return ['ok' => false, 'error' => 'No se pudo hablar con el microservicio del SRI.'];
         }

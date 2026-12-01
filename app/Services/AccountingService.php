@@ -640,6 +640,58 @@ class AccountingService
     /**
      * Genera el asiento contable al activar una Deuda (préstamo recibido).
      */
+    /**
+     * Cobro de una venta a crédito: Dr la caja o el banco donde entró · Cr cuentas
+     * por cobrar (la misma cuenta que cargó la venta, mapeo venta_credito).
+     */
+    public function generarAsientoCobro(\App\Models\Cobro $cobro): JournalEntry
+    {
+        $cobro->loadMissing('sale', 'cashRegister.accountPlan', 'bankAccount.accountPlan');
+
+        $cuentaDestino = $this->getCuentaPago($cobro)
+            ?? throw new Exception('Elige la caja o la cuenta bancaria donde entró el pago.');
+        $cuentaPorCobrar = self::getMapeo($cobro->empresa_id, 'global', 'venta_credito');
+        $monto = (float) $cobro->monto;
+        $venta = $cobro->sale->referencia;
+
+        return DB::transaction(function () use ($cobro, $cuentaDestino, $cuentaPorCobrar, $monto, $venta) {
+            $entry = JournalEntry::create([
+                'empresa_id'      => $cobro->empresa_id,
+                'fecha'           => $cobro->fecha,
+                'descripcion'     => "Cobro de la venta {$venta} ({$cobro->formaLegible()})",
+                'tipo'            => 'ajuste',
+                'origen'          => 'automatico',
+                'referencia_tipo' => 'cobro',
+                'referencia_id'   => $cobro->id,
+                'status'          => 'confirmado',
+                'total_debe'      => $monto,
+                'total_haber'     => $monto,
+                'esta_cuadrado'   => true,
+                'confirmado_por'  => Auth::id(),
+                'confirmado_at'   => now(),
+            ]);
+
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_plan_id'  => $cuentaDestino->id,
+                'descripcion'      => "Cobro venta {$venta}",
+                'debe'             => $monto,
+                'haber'            => 0,
+                'orden'            => 1,
+            ]);
+            JournalEntryLine::create([
+                'journal_entry_id' => $entry->id,
+                'account_plan_id'  => $cuentaPorCobrar->id,
+                'descripcion'      => "Abono a la cuenta por cobrar - {$venta}",
+                'debe'             => 0,
+                'haber'            => $monto,
+                'orden'            => 2,
+            ]);
+
+            return $entry;
+        });
+    }
+
     public function generarAsientoDeuda(\App\Models\Debt $debt): JournalEntry
     {
         return DB::transaction(function () use ($debt) {

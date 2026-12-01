@@ -336,6 +336,13 @@ class SaleResource extends Resource
                     ->money('USD')
                     ->alignment(Alignment::End)
                     ->sortable(),
+                Tables\Columns\TextColumn::make('por_cobrar')
+                    ->label('Por cobrar')
+                    ->state(fn (Sale $record) => $record->forma_pago === 'credito' ? $record->saldoPorCobrar() : null)
+                    ->money('USD')
+                    ->alignment(Alignment::End)
+                    ->color(fn ($state) => (float) $state > 0 ? 'warning' : 'success')
+                    ->placeholder('—'),
                 Tables\Columns\TextColumn::make('estado')
                     ->label('Estado')
                     ->badge()
@@ -362,6 +369,9 @@ class SaleResource extends Resource
             ->actions([
                 ActionGroup::make([
                     Tables\Actions\ViewAction::make(),
+                    \App\Filament\Compartido\AccionesDeCobro::registrarPago(),
+                    \App\Filament\Compartido\AccionesDeCobro::confirmarPago(),
+                    \App\Filament\Compartido\AccionesDeCobro::rechazarPago(),
                     Action::make('confirmar')
                         ->label('Confirmar Venta')
                         ->icon('heroicon-o-check-circle')
@@ -466,6 +476,11 @@ class SaleResource extends Resource
             ->emptyStateActions([
                 Tables\Actions\CreateAction::make(),
             ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [SaleResource\RelationManagers\CobrosRelationManager::class];
     }
 
     public static function getPages(): array

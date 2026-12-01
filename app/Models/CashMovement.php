@@ -37,6 +37,30 @@ class CashMovement extends Model
         });
     }
 
+    /**
+     * Dinero que entra a una caja por un documento (una venta de contado, un cobro):
+     * se anota en la sesión abierta de esa caja, con el asiento que lo respalda.
+     */
+    public static function ingreso(int $empresaId, int $cajaId, string $origen, string $referenciaTipo, int $referenciaId,
+                                   ?int $asientoId, $monto, string $descripcion, $fecha): self
+    {
+        $sesion = CashSession::where('cash_register_id', $cajaId)->where('estado', 'abierta')->latest()->first();
+
+        return self::create([
+            'empresa_id'       => $empresaId,
+            'cash_register_id' => $cajaId,
+            'cash_session_id'  => $sesion?->id,
+            'tipo'             => 'ingreso',
+            'origen'           => $origen,
+            'referencia_tipo'  => $referenciaTipo,
+            'referencia_id'    => $referenciaId,
+            'journal_entry_id' => $asientoId,
+            'monto'            => $monto,
+            'descripcion'      => $descripcion,
+            'fecha'            => $fecha,
+        ]);
+    }
+
     public function cashRegister(): BelongsTo
     {
         return $this->belongsTo(CashRegister::class);

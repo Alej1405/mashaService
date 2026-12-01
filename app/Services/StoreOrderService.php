@@ -4,8 +4,6 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\Empresa;
-use App\Models\Sale;
-use App\Models\SaleItem;
 use App\Models\StoreCoupon;
 use App\Models\StoreOrder;
 use App\Models\StoreProduct;
@@ -15,7 +13,7 @@ class StoreOrderService
 {
     /**
      * Crea una orden pendiente de pago.
-     * El flujo contable/inventario se activa solo al confirmar (confirmOrder).
+     * La venta (contabilidad e inventario) nace al agregar la factura del pedido (FacturarPedido).
      */
     public function createOrder(
         Empresa $empresa,
@@ -114,77 +112,6 @@ class StoreOrderService
             }
 
             return $order->load('orderItems');
-        });
-    }
-
-    /**
-     * Confirma una orden pagada:
-     * 1. Resuelve o crea el cliente ERP genérico para ventas online.
-     * 2. Crea la Sale en estado 'borrador'.
-     * 3. Crea los SaleItems (SaleItem.saving() calcula subtotales).
-     * 4. Actualiza Sale a 'confirmado' → dispara SaleObserver →
-     *    AccountingService genera asiento + InventoryMovement reduce stock.
-     */
-    public function confirmOrder(StoreOrder $order): void
-    {
-        if ($order->sale_id) {
-            return; // Ya confirmada anteriormente
-        }
-
-        DB::transaction(function () use ($order) {
-            // ── Cliente ERP genérico para ventas online ──────────────────
-            // Sales requiere customer_id NOT NULL. Usamos un cliente
-            // "Consumidor Final" que representa todas las ventas online.
-            // La venta es del cliente que pidió; consumidor final solo si el pedido no tiene cliente.
-            $customer = Customer::withoutGlobalScopes()->find($order->customer_id) ?? Customer::withoutGlobalScopes()->firstOrCreate(
-                [
-                    'empresa_id'            => $order->empresa_id,
-                    'numero_identificacion' => '9999999999',
-                ],
-                [
-                    'codigo'               => 'CF-ONLINE',
-                    'nombre'               => 'Consumidor Final — Ventas Online',
-                    'tipo_persona'         => 'natural',
-                    'tipo_identificacion'  => 'consumidor_final',
-                    'activo'               => true,
-                ]
-            );
-
-            // ── Sale en borrador (observer escucha 'updated' no 'created') ──
-            $sale = Sale::create([
-                'empresa_id'     => $order->empresa_id,
-                'fecha'          => now()->toDateString(),
-                'customer_id'    => $customer->id,
-                'tipo_venta'     => 'contado',
-                'tipo_operacion' => 'productos',
-                'estado'         => 'borrador',
-                'forma_pago'     => 'transferencia',  // online = transferencia bancaria
-                'notas'          => "Venta online — Orden {$order->numero}",
-            ]);
-
-            // ── SaleItems: SaleItem.saving() calcula subtotal/iva/total ──
-            foreach ($order->orderItems as $item) {
-                if (!$item->inventory_item_id) continue; // sin inventario vinculado, se omite movimiento
-                SaleItem::create([
-                    'sale_id'           => $sale->id,
-                    'inventory_item_id' => $item->inventory_item_id,
-                    'tipo_item'         => 'producto',
-                    'cantidad'          => $item->cantidad,
-                    'precio_unitario'   => $item->precio_unitario,
-                    'aplica_iva'        => false,
-                ]);
-            }
-
-            // ── Confirmar: dispara SaleObserver → asiento + inventario ──
-            // SaleObserver.updated() verifica isDirty('estado') === 'confirmado'
-            $sale->update(['estado' => 'confirmado']);
-
-            // ── Vincular orden ───────────────────────────────────────────
-            $order->update([
-                'sale_id'     => $sale->id,
-                'estado'      => 'procesando',
-                'estado_pago' => 'aprobado',
-            ]);
         });
     }
 }

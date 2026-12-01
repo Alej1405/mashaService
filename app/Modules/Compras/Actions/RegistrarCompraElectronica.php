@@ -398,31 +398,9 @@ final class RegistrarCompraElectronica
      */
     private function registrarComprobante(int $empresaId, array $c, string $clave, Purchase $compra): void
     {
-        $bases = ComprobanteSri::basesDesdeXml($c['impuestos'] ?? []);
-
-        [$establecimiento, $punto, $secuencial] = array_pad(explode('-', $c['numero']), 3, null);
-
         ComprobanteSri::updateOrCreate(
             ['empresa_id' => $empresaId, 'clave_acceso' => $clave],
-            [
-                'origen'           => 'recibido',
-                'tipo_comprobante' => '01',
-                'identificacion'   => $c['emisor']['ruc'],
-                'razon_social'     => $c['emisor']['razon_social'],
-                'fecha_emision'    => Carbon::createFromFormat('d/m/Y', $c['fecha_emision'])->toDateString(),
-                'numero'           => $c['numero'],
-                'establecimiento'  => $establecimiento,
-                'punto_emision'    => $punto,
-                'secuencial'       => $secuencial,
-                'base_gravada'     => $bases['base_gravada'],
-                'base_cero'        => $bases['base_cero'],
-                'iva'              => $bases['iva'],
-                'total'            => round((float) $c['importe_total'], 2),
-                'desglose'         => 'xml',
-                'conciliado_con'   => 'purchase',
-                'conciliado_id'    => $compra->id,
-                'importado_en'     => now(),
-            ],
+            ComprobanteSri::datosDesdeXml($c, 'recibido') + ['conciliado_con' => 'purchase', 'conciliado_id' => $compra->id],
         );
     }
 
