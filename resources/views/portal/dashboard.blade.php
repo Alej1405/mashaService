@@ -113,9 +113,11 @@
                             <p class="text-xs text-slate-500 mt-0.5 line-clamp-2">{{ \Illuminate\Support\Str::limit(strip_tags($producto->descripcion), 90) }}</p>
                         @endif
                     </div>
-                    @if($producto->precio_venta)
+                    @php $precio = $producto->precioPortal(); @endphp
+                    @if($precio > 0)
                         <div class="shrink-0 text-right">
-                            <p class="text-base font-bold text-indigo-700">${{ number_format($producto->precio_venta, 2) }}</p>
+                            <p class="text-base font-bold text-indigo-700">${{ number_format($precio, 2) }}</p>
+                            <p class="text-[11px] text-slate-500">incluye IVA</p>
                         </div>
                     @endif
                 </div>

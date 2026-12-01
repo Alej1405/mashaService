@@ -161,6 +161,7 @@ class PortalController extends Controller
                 origen:          'cliente',
                 soloExclusivos:  true,
                 bajoPedido:      true,
+                precioDelPortal: true,
             );
 
             // Se fabrica bajo pedido: nacen sus órdenes de producción y se avisa a la empresa.

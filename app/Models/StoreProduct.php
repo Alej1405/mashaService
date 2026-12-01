@@ -138,6 +138,31 @@ class StoreProduct extends Model
         return $this->belongsTo(ProductPresentation::class);
     }
 
+    /**
+     * El precio que ve y paga el cliente en el portal, siempre con IVA.
+     *
+     * Con diseño: el «cliente paga» del desglose del diseño; el precio de la tienda es
+     * solo informativo. Sin diseño: el precio de la tienda, que ya se escribe con IVA.
+     * Si el desglose no se puede calcular (servicio de costos caído), el de la tienda.
+     */
+    public function precioPortal(): float
+    {
+        $presentacion = $this->product_presentation_id
+            ? ProductPresentation::withoutGlobalScopes()->with('productDesign')->find($this->product_presentation_id)
+            : null;
+
+        if (! $presentacion || ! $presentacion->productDesign) {
+            return (float) $this->precio_venta;
+        }
+
+        // El precio con IVA solo cambia si cambia el PVP o la forma de escribirlo (diseño o presentación).
+        $clave = 'precio-portal:' . $presentacion->id . ':' . $presentacion->updated_at?->timestamp . ':' . $presentacion->productDesign->updated_at?->timestamp;
+        $conIva = \Illuminate\Support\Facades\Cache::remember($clave, now()->addDay(),
+            fn () => app(\App\Modules\Produccion\Services\PrecioPresentacion::class)->precioTienda($presentacion) ?? false);
+
+        return $conIva !== false ? (float) $conIva : (float) $this->precio_venta;
+    }
+
     public function storeCategory(): BelongsTo
     {
         return $this->belongsTo(StoreCategory::class);

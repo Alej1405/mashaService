@@ -7,7 +7,7 @@
     $productosData = $productos->map(fn ($p) => [
         'id'        => $p->id,
         'nombre'    => $p->nombre,
-        'precio'    => (float) $p->precio_venta,
+        'precio'    => $p->precioPortal(),
         'categoria' => $p->storeCategory?->nombre,
         'minimo'    => (float) ($p->productPresentation?->cantidad_minima_produccion ?: 1),
     ])->values();
@@ -70,7 +70,7 @@
                             @if($detalle)
                                 <p class="text-xs text-gray-500 mt-0.5">{{ $detalle }}</p>
                             @endif
-                            <p class="text-sm font-semibold text-gray-900 mt-1">${{ number_format($p->precio_venta, 2) }} <span class="text-[11px] font-normal text-gray-500">incluye IVA</span></p>
+                            <p class="text-sm font-semibold text-gray-900 mt-1">${{ number_format($p->precioPortal(), 2) }} <span class="text-[11px] font-normal text-gray-500">incluye IVA</span></p>
                             @if($pres && (float) ($pres->cantidad_minima_produccion ?? 0) > 1)
                                 <p class="text-[11px] text-indigo-600 mt-0.5">Pedido mínimo: {{ $num($pres->cantidad_minima_produccion) }}</p>
                             @endif

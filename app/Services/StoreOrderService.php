@@ -25,8 +25,9 @@ class StoreOrderService
         string $origen = 'cliente',
         bool $soloExclusivos = false,
         bool $bajoPedido = false,
+        bool $precioDelPortal = false,
     ): StoreOrder {
-        return DB::transaction(function () use ($empresa, $customer, $items, $shippingAddress, $couponCode, $notes, $origen, $soloExclusivos, $bajoPedido) {
+        return DB::transaction(function () use ($empresa, $customer, $items, $shippingAddress, $couponCode, $notes, $origen, $soloExclusivos, $bajoPedido, $precioDelPortal) {
             $subtotal   = 0;
             $orderItems = [];
 
@@ -53,7 +54,8 @@ class StoreOrderService
                 $cantMinDist    = (int) ($product->cantidad_minima_distribuidor ?? 10);
                 $precioAplicado = ($qty >= $cantMinDist && (float) $product->precio_distribuidor > 0)
                     ? (float) $product->precio_distribuidor
-                    : (float) $product->precio_venta;
+                    // El portal cobra lo que muestra: con IVA, del desglose del diseño si lo tiene.
+                    : ($precioDelPortal ? $product->precioPortal() : (float) $product->precio_venta);
 
                 $lineTotal  = $precioAplicado * $qty;
                 $subtotal  += $lineTotal;
