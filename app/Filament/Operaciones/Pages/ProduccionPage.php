@@ -2,13 +2,15 @@
 
 namespace App\Filament\Operaciones\Pages;
 
+use App\Filament\Compartido\AccionesDeCobro;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 
 /**
- * Los pedidos que se fabrican bajo pedido: aquí se planifican sus fechas. Las
+ * Los pedidos que se fabrican bajo pedido: aquí se planifican sus fechas y, ya
+ * terminados, se les agrega la factura y se registran o confirman sus pagos. Las
  * jornadas, el cierre y los lotes se registran desde Telegram con /produccion.
  */
 class ProduccionPage extends Page
@@ -44,7 +46,7 @@ class ProduccionPage extends Page
             ->where('empresa_id', $empresa->id)
             ->whereIn('estado', ['pendiente', 'receptado', 'procesando', 'producido'])
             ->whereHas('productionOrders')
-            ->with(['customer', 'productionOrders.lineas.itemPedido', 'jornadas.iniciadaPor'])
+            ->with(['customer', 'productionOrders.lineas.itemPedido', 'jornadas.iniciadaPor', 'sale.cobros'])
             ->orderByRaw("CASE estado WHEN 'procesando' THEN 1 WHEN 'receptado' THEN 2 WHEN 'pendiente' THEN 3 ELSE 4 END")
             ->orderBy('created_at')
             ->get();
@@ -73,5 +75,27 @@ class ProduccionPage extends Page
                 app(\App\Modules\Produccion\Actions\ProduccionDePedido::class)->planificar($pedido, $data['inicio'], $data['fin']);
                 Notification::make()->title("{$pedido->numero} planificado")->success()->send();
             });
+    }
+
+    // ── Factura y pagos del pedido terminado (las mismas acciones de Tienda › Pedidos) ──
+
+    public function agregarFacturaAction(): Action
+    {
+        return AccionesDeCobro::agregarFactura(Action::class);
+    }
+
+    public function registrarPagoAction(): Action
+    {
+        return AccionesDeCobro::registrarPago(Action::class);
+    }
+
+    public function confirmarPagoAction(): Action
+    {
+        return AccionesDeCobro::confirmarPago(Action::class);
+    }
+
+    public function rechazarPagoAction(): Action
+    {
+        return AccionesDeCobro::rechazarPago(Action::class);
     }
 }

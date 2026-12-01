@@ -64,12 +64,12 @@ final class NotificarPedido
         $monto = '$' . number_format((float) $cobro->monto, 2);
 
         Notification::make()->title("Pago por confirmar · {$cliente}")
-            ->body("{$order->numero}: comprobante por {$monto} ({$cobro->formaLegible()}). Confírmalo en Tienda › Pedidos.")
+            ->body("{$order->numero}: comprobante por {$monto} ({$cobro->formaLegible()}). Confírmalo en Producción, en la tarjeta del pedido.")
             ->icon('heroicon-o-banknotes')->iconColor('warning')
             ->sendToDatabase($usuarios);
 
         $this->telegram($order, $this->destinatarios->chats($usuarios),
-            "💵 Pago por confirmar · {$order->numero}\n{$cliente}\n{$monto} ({$cobro->formaLegible()}) del {$cobro->fecha->format('d/m/Y')}\n\nConfírmalo en el ERP: Tienda › Pedidos.",
+            "💵 Pago por confirmar · {$order->numero}\n{$cliente}\n{$monto} ({$cobro->formaLegible()}) del {$cobro->fecha->format('d/m/Y')}\n\nConfírmalo en el ERP: Producción, en la tarjeta del pedido.",
             'pago_por_confirmar');
     }
 

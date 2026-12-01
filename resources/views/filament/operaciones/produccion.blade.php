@@ -4,7 +4,7 @@
 {{-- Pedidos de clientes: se fabrican bajo pedido. --}}
 @if($pedidos->isNotEmpty())
     @php
-        $estadoPedido = ['pendiente' => 'Por planificar', 'receptado' => 'Planificado', 'procesando' => 'En producción', 'producido' => 'Terminado'];
+        $estadoPedido = ['pendiente' => 'Por planificar', 'receptado' => 'Planificado', 'procesando' => 'En producción', 'producido' => 'Terminado', 'enviado' => 'Enviado', 'entregado' => 'Entregado'];
         $fmt = fn ($n, $d = 2) => rtrim(rtrim(number_format((float) $n, $d, ',', '.'), '0'), ',');
     @endphp
     <div class="op" style="margin-bottom:28px">
@@ -67,9 +67,50 @@
                         @endif
                     </div>
                 @endif
+
+                {{-- Terminado: la factura y sus pagos. --}}
+                @if(in_array($pedido->estado, \App\Modules\Ecommerce\Actions\FacturarPedido::ESTADOS, true))
+                    @php
+                        $arg = \Illuminate\Support\Js::from(['pedido_id' => $pedido->id]);
+                        $venta = $pedido->sale;
+                        $saldo = $venta ? (float) $venta->saldoPorCobrar() : 0;
+                        $porConfirmar = $venta?->cobros->where('estado', \App\Models\Cobro::POR_CONFIRMAR)->count() ?? 0;
+                    @endphp
+                    <div class="op-fila" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between">
+                        @if(! $venta)
+                            <p class="op-fila-sub" style="margin:0">Terminado. Agrega la factura del facturador: se registra la venta y se le envía al cliente.</p>
+                            <button type="button" class="op-btn op-btn-principal" wire:click="mountAction('agregarFactura', {{ $arg }})">Agregar factura</button>
+                        @else
+                            <div style="min-width:0">
+                                <p class="op-fila-titulo">
+                                    Factura {{ $venta->referencia }} · $ {{ number_format((float) $venta->total, 2, ',', '.') }}
+                                    @if($pedido->factura_pdf)
+                                        · <a href="{{ route('erp.pedido.factura', $pedido->id) }}" target="_blank" style="text-decoration:underline">ver PDF</a>
+                                    @endif
+                                </p>
+                                <p class="op-fila-sub" style="margin:0">
+                                    @if($saldo > 0) Por cobrar <strong>$ {{ number_format($saldo, 2, ',', '.') }}</strong> @else <span style="color:var(--op-ok)">Pagada</span> @endif
+                                    @foreach($venta->cobros as $c)
+                                        · $ {{ number_format((float) $c->monto, 2, ',', '.') }} {{ mb_strtolower($c->formaLegible()) }}
+                                        ({{ $c->estado === \App\Models\Cobro::CONFIRMADO ? 'confirmado' : ($c->estado === \App\Models\Cobro::RECHAZADO ? 'rechazado' : 'por confirmar') }})
+                                    @endforeach
+                                </p>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:8px">
+                                @if($porConfirmar)
+                                    <button type="button" class="op-btn op-btn-principal" wire:click="mountAction('confirmarPago', {{ $arg }})">Confirmar pago del cliente ({{ $porConfirmar }})</button>
+                                    <button type="button" class="op-btn" wire:click="mountAction('rechazarPago', {{ $arg }})">Rechazar</button>
+                                @endif
+                                @if($saldo > 0)
+                                    <button type="button" class="op-btn {{ $porConfirmar ? '' : 'op-btn-principal' }}" wire:click="mountAction('registrarPago', {{ $arg }})">Registrar pago</button>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                @endif
             </section>
         @endforeach
-        <p class="op-hint">Las jornadas, el cierre y los lotes se registran desde Telegram con /produccion.</p>
+        <p class="op-hint">Las jornadas, el cierre y los lotes se registran desde Telegram con /produccion. Al terminar, la factura y los pagos se registran aquí.</p>
     </div>
 @endif
 
