@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Avisa a los usuarios de la empresa que entró un pedido: en la campana del ERP
- * y por Telegram (vía el flujo de avisos de n8n). Al cliente le llega la
+ * Avisa a los usuarios de la empresa que entró un pedido: en la campana del ERP,
+ * por correo a los administradores y por Telegram (vía el flujo de avisos de n8n). Al cliente le llega la
  * confirmación por correo. Telegram y el correo salen después de responder:
  * si tardan o fallan, el pedido se guarda igual.
  */
@@ -47,6 +47,14 @@ final class NotificarPedido
             ->body("{$order->numero} por {$total}. Orden de producción: " . ($ordenes->pluck('referencia')->join(', ') ?: 'ninguna') . '.')
             ->icon('heroicon-o-shopping-bag')->iconColor('success')
             ->sendToDatabase($usuarios);
+
+        // Correo a los administradores de la empresa, al correo con el que inician sesión.
+        $admins = $usuarios->filter(fn ($u) => $u->hasRole('admin_empresa'))->pluck('email')->filter()->unique()->values()->all();
+        if ($admins && ($empresa = Empresa::find($order->empresa_id))) {
+            app(AvisarAlCliente::class)->enviar($admins,
+                new \App\Mail\NuevoPedidoEmpresaMail($order, $empresa, $ordenes->pluck('referencia')->all()),
+                "nuevo pedido {$order->numero} a la empresa");
+        }
 
         $this->telegram($order, $this->destinatarios->chats($usuarios), $this->texto($order, $ordenes, $sinDiseno));
     }

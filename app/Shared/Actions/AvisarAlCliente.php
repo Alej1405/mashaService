@@ -7,13 +7,14 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Manda un correo al cliente después de responder: si el correo tarda o falla,
+ * Manda un correo (al cliente o a los usuarios de la empresa) después de responder: si el correo tarda o falla,
  * lo que se estaba registrando (pedido, factura, pago) se guarda igual y el
  * error queda en el log. Sin correo del cliente no se manda nada.
  */
 final class AvisarAlCliente
 {
-    public function enviar(?string $correo, Mailable $correoAlCliente, string $sobre): void
+    /** @param string|list<string>|null $correo uno o varios destinatarios */
+    public function enviar(string|array|null $correo, Mailable $correoAlCliente, string $sobre): void
     {
         if (! $correo) {
             return;
