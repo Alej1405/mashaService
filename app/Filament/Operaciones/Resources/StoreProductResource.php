@@ -90,7 +90,7 @@ class StoreProductResource extends Resource
                                 ->columnSpan(1),
 
                             TextInput::make('precio_venta')
-                                ->label('PVP (precio público)')
+                                ->label('PVP con IVA (precio público)')
                                 ->numeric()
                                 ->required(fn ($record) => ! ($record?->product_presentation_id))
                                 ->prefix('$')
@@ -98,8 +98,8 @@ class StoreProductResource extends Resource
                                 ->disabled(fn ($record) => (bool) $record?->product_presentation_id)
                                 ->dehydrated(fn ($record) => ! ($record?->product_presentation_id))
                                 ->helperText(fn ($record) => $record?->product_presentation_id
-                                    ? 'El precio se define en el Diseño de producto.'
-                                    : null)
+                                    ? 'El precio se define en el Diseño de producto; aquí se ve con IVA.'
+                                    : 'Lo que paga el cliente, con IVA incluido: así se muestra en el portal y suma el pedido.')
                                 ->columnSpan(1),
 
                             TextInput::make('sku')

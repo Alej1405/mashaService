@@ -9,8 +9,9 @@ use App\Services\ServicioCostos;
 /**
  * Margen ↔ PVP de cada presentación, calculado por el servicio de costos.
  *
- * Al guardar, el PVP (lo que paga el cliente, con IVA) queda en la presentación
- * y baja al producto de la tienda: el precio se define en el diseño, una sola vez.
+ * Al guardar, el PVP queda en la presentación tal como se escribió, y a la tienda
+ * baja el precio final con IVA (lo que paga el cliente): el precio se define en el
+ * diseño, una sola vez, y en la tienda y el portal nunca hay precios sin IVA.
  */
 class PrecioPresentacion
 {
@@ -78,16 +79,16 @@ class PrecioPresentacion
     /**
      * Guarda en la presentación el PVP tal como se escribió (con o sin IVA según el
      * diseño), el margen y el costo; a la tienda baja el precio final, con IVA.
+     *
+     * @return string|null aviso para el usuario si el precio de la tienda no se pudo actualizar
      */
-    public function guardar(ProductPresentation $p, ?float $margen, ?float $pvp, bool $incluyeIva, ?float $costoManual = null): void
+    public function guardar(ProductPresentation $p, ?float $margen, ?float $pvp, bool $incluyeIva, ?float $costoManual = null): ?string
     {
         if ($pvp === null || $pvp <= 0) {
-            return;
+            return null;
         }
 
         $r = $this->recalcular($p, 'pvp', null, $pvp, $incluyeIva, $costoManual);
-        // A la tienda va el precio final con IVA, por la misma cantidad en que se escribió.
-        $pvpFinal = $r['ok'] ? (float) $r['resultado']['precio']['pvp_con_iva'] : $pvp;
 
         $p->updateQuietly([
             'margen_objetivo' => $r['ok'] ? $r['margen'] : $margen,
@@ -97,9 +98,46 @@ class PrecioPresentacion
             'costo_estandar'  => ($r['ok'] && ($r['resultado']['costo_unitario']['manual'] ?? false)) ? $costoManual : null,
         ]);
 
+        $final = $this->final($r, $pvp, $incluyeIva);
+        if ($final === null) {
+            return "El precio de «{$p->nombre}» en la tienda no se actualizó: no se pudo calcular el IVA ({$r['error']}).";
+        }
+
         // La tienda vende al precio final: el pedido de la tienda no suma IVA encima.
         StoreProduct::withoutGlobalScopes()
             ->where('product_presentation_id', $p->id)
-            ->update(['precio_venta' => $pvpFinal]);
+            ->update(['precio_venta' => $final]);
+
+        return null;
+    }
+
+    /**
+     * El precio que va a la tienda: el PVP de la presentación con IVA, por la misma
+     * cantidad en que se escribió. Null si no tiene PVP o si el IVA no se pudo calcular.
+     */
+    public function precioTienda(ProductPresentation $p): ?float
+    {
+        $pvp = (float) $p->pvp_estimado;
+        if ($pvp <= 0) {
+            return null;
+        }
+
+        $incluyeIva = (bool) $p->productDesign()->withoutGlobalScopes()->value('pvp_incluye_iva');
+        $manual = (float) $p->costo_estandar > 0 ? (float) $p->costo_estandar : null;
+
+        return $this->final($this->recalcular($p, 'pvp', null, $pvp, $incluyeIva, $manual), $pvp, $incluyeIva);
+    }
+
+    /**
+     * El precio con IVA de un cálculo. Si el servicio no respondió, solo vale el PVP que
+     * ya se escribió con IVA: uno sin IVA nunca baja a la tienda como si fuera final.
+     */
+    private function final(array $r, float $pvp, bool $incluyeIva): ?float
+    {
+        if ($r['ok']) {
+            return (float) $r['resultado']['precio']['pvp_con_iva'];
+        }
+
+        return $incluyeIva ? $pvp : null;
     }
 }

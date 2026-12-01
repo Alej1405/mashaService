@@ -41,7 +41,7 @@
             </tr>
           @endif
           <tr>
-            <td style="padding:12px 0 0;font-weight:700;color:#18181b;">Total</td>
+            <td style="padding:12px 0 0;font-weight:700;color:#18181b;">Total <span style="font-weight:400;color:#71717a;font-size:12px;">(incluye IVA)</span></td>
             <td style="padding:12px 0 0;text-align:right;font-weight:700;color:#18181b;">{{ $dinero($order->total) }}</td>
           </tr>
         </table>

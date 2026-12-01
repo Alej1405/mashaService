@@ -36,11 +36,15 @@ class EditProductDesign extends EditRecord
         foreach ($this->precios as $fila) {
             $p = $this->record->presentations()->find($fila['presentacion_id'] ?? null);
             if ($p) {
-                $servicio->guardar($p,
+                $aviso = $servicio->guardar($p,
                     isset($fila['margen']) && $fila['margen'] !== '' ? (float) $fila['margen'] : null,
                     isset($fila['pvp']) && $fila['pvp'] !== '' ? (float) $fila['pvp'] : null,
                     $incluyeIva,
                     isset($fila['costo_manual']) && $fila['costo_manual'] !== '' ? (float) $fila['costo_manual'] : null);
+                if ($aviso) {
+                    \Filament\Notifications\Notification::make()->warning()->title('Precio de la tienda sin actualizar')
+                        ->body($aviso)->persistent()->send();
+                }
             }
         }
     }

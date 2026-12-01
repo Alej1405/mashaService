@@ -40,7 +40,8 @@ class PresentacionComoProducto
                 'store_category_id'       => $diseno->store_category_id,
                 'nombre'                  => $p->nombre,
                 'sku'                     => $p->codigo_sri,
-                'precio_venta'            => (float) $p->pvp_estimado,
+                // El precio final con IVA, la misma regla de cuando se guarda el precio del diseño.
+                'precio_venta'            => app(\App\Modules\Produccion\Services\PrecioPresentacion::class)->precioTienda($p) ?? 0,
                 'publicado'               => false,
                 'visibilidad'             => $diseno->visibilidad,
                 'customer_id'             => $diseno->customer_id,

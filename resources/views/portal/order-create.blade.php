@@ -27,7 +27,7 @@
                 Mis órdenes
             </a>
             <h1 class="text-xl font-bold text-gray-800">Nuevo pedido</h1>
-            <p class="text-sm text-gray-500">Elige los productos y las cantidades. El total final se confirma con {{ $empresa->name }}.</p>
+            <p class="text-sm text-gray-500">Elige los productos y las cantidades. Los precios incluyen IVA; el total final se confirma con {{ $empresa->name }}.</p>
         </div>
     </div>
 
@@ -70,7 +70,7 @@
                             @if($detalle)
                                 <p class="text-xs text-gray-500 mt-0.5">{{ $detalle }}</p>
                             @endif
-                            <p class="text-sm font-semibold text-gray-900 mt-1">${{ number_format($p->precio_venta, 2) }}</p>
+                            <p class="text-sm font-semibold text-gray-900 mt-1">${{ number_format($p->precio_venta, 2) }} <span class="text-[11px] font-normal text-gray-500">incluye IVA</span></p>
                             @if($pres && (float) ($pres->cantidad_minima_produccion ?? 0) > 1)
                                 <p class="text-[11px] text-indigo-600 mt-0.5">Pedido mínimo: {{ $num($pres->cantidad_minima_produccion) }}</p>
                             @endif
@@ -129,7 +129,7 @@
                     </p>
                     <p class="text-lg font-bold text-gray-900 leading-tight">
                         <span x-text="'$' + totalEstimado().toFixed(2)">$0.00</span>
-                        <span class="text-xs font-normal text-gray-400">estimado</span>
+                        <span class="text-xs font-normal text-gray-400">incluye IVA</span>
                     </p>
                 </div>
                 <button type="submit"

@@ -62,7 +62,7 @@
         </div>
         <div class="px-5 py-4 border-t border-gray-100 bg-gray-50 space-y-1">
             <div class="flex justify-between text-sm text-gray-600">
-                <span>Subtotal</span>
+                <span>Suma de productos</span>
                 <span>{{ $dinero($order->subtotal) }}</span>
             </div>
             @if($order->descuento > 0)
@@ -72,7 +72,7 @@
             </div>
             @endif
             <div class="flex justify-between text-base font-bold text-gray-800 pt-1 border-t border-gray-200">
-                <span>Total del pedido</span>
+                <span>Total del pedido <span class="text-xs font-normal text-gray-500">(incluye IVA)</span></span>
                 <span>{{ $dinero($order->total) }}</span>
             </div>
         </div>
