@@ -137,6 +137,42 @@ class RecetaPresentacion
         return $lineas;
     }
 
+    /** La línea de la receta en la unidad de USO del ítem: si la receta la pide en la de compra, se multiplica. */
+    public static function cantidadEnUso(ProductFormulaLine $linea, \App\Models\InventoryItem $item): string
+    {
+        $cantidad = \Brick\Math\BigDecimal::of((string) $linea->cantidad);
+
+        if ($linea->measurement_unit_id && $item->purchase_unit_id
+            && $linea->measurement_unit_id === $item->purchase_unit_id
+            && $item->purchase_unit_id !== $item->measurement_unit_id) {
+            $cantidad = $cantidad->multipliedBy($item->usoPorUnidadDeKardex());
+        }
+
+        return (string) $cantidad->toScale(6, \Brick\Math\RoundingMode::HalfUp);
+    }
+
+    /**
+     * Cuánto pide una línea de la receta para producir `$veces` lotes, en unidad de uso
+     * y con su merma: 1 kg de azúcar por lote, 3 lotes, 10 % de merma → 3,333 kg.
+     */
+    public static function necesario(ProductFormulaLine $linea, \Brick\Math\BigDecimal $veces): \Brick\Math\BigDecimal
+    {
+        $cantidad = \Brick\Math\BigDecimal::of(self::cantidadEnUso($linea, $linea->inventoryItem))->multipliedBy($veces);
+
+        return self::conMerma($cantidad, $linea->merma_porcentaje);
+    }
+
+    /** La cantidad que hay que poner para que, tras perder el % de merma, quede la pedida. */
+    public static function conMerma(\Brick\Math\BigDecimal $cantidad, $merma): \Brick\Math\BigDecimal
+    {
+        $m = \Brick\Math\BigDecimal::of((string) ($merma ?? 0));
+        if ($m->isLessThanOrEqualTo(0) || $m->isGreaterThanOrEqualTo(100)) {
+            return $cantidad;
+        }
+
+        return $cantidad->dividedBy(\Brick\Math\BigDecimal::one()->minus($m->dividedBy(100, 10, \Brick\Math\RoundingMode::HalfUp)), 10, \Brick\Math\RoundingMode::HalfUp);
+    }
+
     /**
      * Aviso para mostrar cuando el diseño tiene receta pero no se puede llevar
      * a esta presentación. Null si no hay nada que avisar.

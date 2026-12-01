@@ -13,9 +13,13 @@ class ProductionOrderLinea extends Model
     protected $fillable = [
         'production_order_id', 'store_order_item_id', 'product_presentation_id',
         'inventory_item_id', 'descripcion', 'cantidad', 'lote',
+        'costo_materia_prima', 'costo_mano_obra', 'costo_total', 'costo_unitario',
     ];
 
-    protected $casts = ['cantidad' => 'decimal:4'];
+    protected $casts = [
+        'cantidad' => 'decimal:4', 'costo_materia_prima' => 'decimal:4', 'costo_mano_obra' => 'decimal:4',
+        'costo_total' => 'decimal:4', 'costo_unitario' => 'decimal:10',
+    ];
 
     public function orden(): BelongsTo
     {
@@ -26,6 +30,11 @@ class ProductionOrderLinea extends Model
     public function itemPedido(): BelongsTo
     {
         return $this->belongsTo(StoreOrderItem::class, 'store_order_item_id');
+    }
+
+    public function inventoryItem(): BelongsTo
+    {
+        return $this->belongsTo(InventoryItem::class);
     }
 
     public function productPresentation(): BelongsTo

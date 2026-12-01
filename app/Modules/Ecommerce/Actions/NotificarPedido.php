@@ -2,6 +2,8 @@
 
 namespace App\Modules\Ecommerce\Actions;
 
+use App\Mail\PedidoRecibidoMail;
+use App\Models\Empresa;
 use App\Models\StoreOrder;
 use App\Modules\Soporte\Queries\DestinatariosSoporte;
 use App\Shared\Attributes\Documentado;
@@ -9,16 +11,18 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 /**
  * Avisa a los usuarios de la empresa que entró un pedido: en la campana del ERP
- * y por Telegram (vía el flujo de avisos de n8n). Telegram sale después de
- * responder: si n8n tarda, el pedido se guarda igual.
+ * y por Telegram (vía el flujo de avisos de n8n). Al cliente le llega la
+ * confirmación por correo. Telegram y el correo salen después de responder:
+ * si tardan o fallan, el pedido se guarda igual.
  */
 #[Documentado(
     grupo: 'Tienda',
-    descripcion: 'Avisa un pedido nuevo en la campana del ERP y por Telegram, con su orden de producción.',
+    descripcion: 'Avisa un pedido nuevo en la campana del ERP y por Telegram, con su orden de producción, y confirma al cliente por correo.',
     tipo: 'action',
 )]
 final class NotificarPedido
@@ -28,6 +32,8 @@ final class NotificarPedido
     /** @param Collection<int,\App\Models\ProductionOrder> $ordenes */
     public function nuevo(StoreOrder $order, Collection $ordenes, array $sinDiseno = []): void
     {
+        $this->confirmarAlCliente($order);
+
         $usuarios = $this->destinatarios->empresa($order->empresa_id);
 
         if ($usuarios->isEmpty()) {
@@ -43,6 +49,26 @@ final class NotificarPedido
             ->sendToDatabase($usuarios);
 
         $this->telegram($order, $this->destinatarios->chats($usuarios), $this->texto($order, $ordenes, $sinDiseno));
+    }
+
+    private function confirmarAlCliente(StoreOrder $order): void
+    {
+        $correo = $order->customer?->email;
+        $empresa = Empresa::find($order->empresa_id);
+
+        if (! $correo || ! $empresa) {
+            return;
+        }
+
+        $numero = $order->numero;
+
+        dispatch(function () use ($correo, $order, $empresa, $numero) {
+            try {
+                Mail::to($correo)->send(new PedidoRecibidoMail($order, $empresa));
+            } catch (\Throwable $e) {
+                Log::warning('No se pudo enviar al cliente la confirmación del pedido', ['pedido' => $numero, 'error' => $e->getMessage()]);
+            }
+        })->afterResponse();
     }
 
     private function texto(StoreOrder $order, Collection $ordenes, array $sinDiseno): string

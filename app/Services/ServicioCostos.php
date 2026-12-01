@@ -159,18 +159,9 @@ class ServicioCostos
             : BigDecimal::zero();
     }
 
-    /** La línea de la receta en la unidad de USO del ítem: si la receta la pide en la de compra, se multiplica. */
     private function cantidadEnUso(ProductFormulaLine $linea, InventoryItem $item): string
     {
-        $cantidad = BigDecimal::of((string) $linea->cantidad);
-
-        if ($linea->measurement_unit_id && $item->purchase_unit_id
-            && $linea->measurement_unit_id === $item->purchase_unit_id
-            && $item->purchase_unit_id !== $item->measurement_unit_id) {
-            $cantidad = $cantidad->multipliedBy($item->usoPorUnidadDeKardex());
-        }
-
-        return (string) $cantidad->toScale(6, RoundingMode::HalfUp);
+        return \App\Modules\Produccion\Services\RecetaPresentacion::cantidadEnUso($linea, $item);
     }
 
     /** IVA general vigente hoy (código 4 del SRI); 15 si la tabla no lo tiene. */

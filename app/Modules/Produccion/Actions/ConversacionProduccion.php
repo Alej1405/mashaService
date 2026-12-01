@@ -5,6 +5,7 @@ namespace App\Modules\Produccion\Actions;
 use App\Models\Empresa;
 use App\Models\StoreOrder;
 use App\Models\User;
+use App\Modules\Produccion\Services\MaterialesDePedido;
 use App\Shared\Attributes\Documentado;
 use Illuminate\Support\Str;
 
@@ -12,7 +13,7 @@ use Illuminate\Support\Str;
  * El módulo /produccion del bot de Telegram. La conversación vive aquí; n8n solo
  * transporta: manda el texto y el estado (md) y entrega la respuesta.
  *
- * Pedido → iniciar jornada (¿cuántas personas?) → cerrar jornada → ¿terminó?
+ * Pedido (con los materiales que pide su receta contra la bodega) → iniciar jornada (¿cuántas personas?) → cerrar jornada → ¿terminó?
  * → notas → un lote por producto → pedido producido.
  *
  * @return array{reply:string, md:array, exit:bool}
@@ -24,7 +25,10 @@ use Illuminate\Support\Str;
 )]
 final class ConversacionProduccion
 {
-    public function __construct(private readonly ProduccionDePedido $produccion) {}
+    public function __construct(
+        private readonly ProduccionDePedido $produccion,
+        private readonly MaterialesDePedido $materialesDePedido,
+    ) {}
 
     public function responder(User $usuario, Empresa $empresa, string $texto, array $md): array
     {
@@ -97,12 +101,46 @@ final class ConversacionProduccion
             . 'Estado: ' . $this->estado($pedido)
             . ($plan ? ' · inicio previsto ' . \Illuminate\Support\Carbon::parse($plan)->format('d/m/Y') : '') . "\n"
             . "Jornadas cerradas: {$mo['jornadas']} · {$this->num($mo['horas_persona'])} horas-persona · $" . number_format($mo['costo'], 2) . "\n\n"
+            . $this->materiales($pedido) . "\n\n"
             . ($abierta
                 ? "Jornada {$abierta->numero} abierta desde las {$abierta->inicio->timezone('America/Guayaquil')->format('H:i')} con {$abierta->personas} personas.\n1. Terminar la jornada"
                 : '1. Iniciar jornada' . ($mo['jornadas'] ? ' ' . ($mo['jornadas'] + 1) : ' (inicio de producción)'))
             . "\n0. Volver";
 
         return $this->r($texto, ['sub' => 'pedido', 'id' => $pedido->id]);
+    }
+
+    /** Lo que pide la receta para todo el pedido, insumo por insumo, contra la bodega. */
+    private function materiales(StoreOrder $pedido): string
+    {
+        ['materiales' => $materiales, 'avisos' => $avisos] = $this->materialesDePedido->handle($pedido);
+
+        $lineas = array_map(function (array $m) {
+            $item = $m['item'];
+            $u = $item->measurementUnit?->abreviatura ? ' ' . $item->measurementUnit->abreviatura : '';
+            $nombre = Str::limit($item->nombre, 35);
+            $necesario = $this->num((string) $m['necesario']) . $u;
+
+            if ($m['se_prepara']) {
+                return "🔸 {$nombre}: {$necesario} · se prepara antes de iniciar producción";
+            }
+
+            $falta = $m['necesario']->minus($m['en_bodega']);
+            $bodega = 'en bodega ' . $this->num((string) $m['en_bodega']) . $u;
+
+            return $falta->isGreaterThan(0)
+                ? "⚠️ {$nombre}: {$necesario} · {$bodega} · faltan " . $this->num((string) $falta) . $u
+                : "✅ {$nombre}: {$necesario} · {$bodega}";
+        }, $materiales);
+
+        $texto = "🧾 Para producir todo el pedido:\n"
+            . ($lineas ? implode("\n", $lineas) : 'Los productos no tienen receta cargada: no sé qué materiales llevan.');
+
+        foreach ($avisos as $aviso) {
+            $texto .= "\n⚠️ {$aviso}";
+        }
+
+        return $texto;
     }
 
     private function accion(?StoreOrder $pedido, string $texto, User $usuario): array
@@ -189,8 +227,9 @@ final class ConversacionProduccion
         $this->produccion->terminar($pedido, $md['notas'] ?? null, $md['lotes'], $usuario);
         $lineas = $pedido->productionOrders()->with('lineas')->get()->flatMap->lineas;
 
-        return $this->r("🎉 {$pedido->numero} terminado.\n"
-            . $lineas->map(fn ($l) => "• {$l->descripcion}: lote {$l->lote}")->implode("\n")
+        return $this->r("🎉 {$pedido->numero} terminado y liquidado.\n"
+            . $lineas->map(fn ($l) => "• {$l->descripcion}: lote {$l->lote} · costo real $" . number_format((float) $l->costo_total, 2)
+                . ' (materia prima $' . number_format((float) $l->costo_materia_prima, 2) . ' + mano de obra $' . number_format((float) $l->costo_mano_obra, 2) . ')')->implode("\n")
             . "\nSe avisó al cliente por correo.", ['sub' => 'lista'], true);
     }
 

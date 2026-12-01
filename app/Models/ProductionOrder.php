@@ -21,6 +21,9 @@ class ProductionOrder extends Model
         'fecha_fin'          => 'date',
         'cantidad_producida' => 'decimal:4',
         'costo_total'        => 'decimal:4',
+        'costo_materia_prima' => 'decimal:4',
+        'costo_mano_obra'    => 'decimal:4',
+        'liquidado_at'       => 'datetime',
         'inicio_real'        => 'datetime',
         'fin_real'           => 'datetime',
     ];

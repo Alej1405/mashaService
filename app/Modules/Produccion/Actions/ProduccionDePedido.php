@@ -151,6 +151,10 @@ final class ProduccionDePedido
                 ]);
             }
             $pedido->update(['estado' => 'producido']);
+
+            // Liquidación: costo real (materia prima del kardex + mano de obra por hora),
+            // entrada del producto terminado y asiento. Si falla, no se termina nada.
+            app(\App\Modules\Produccion\Services\LiquidacionProduccion::class)->liquidar($pedido, $ordenes, $usuario);
         });
 
         $this->avisar($pedido, PedidoProduccionMail::TERMINADO);

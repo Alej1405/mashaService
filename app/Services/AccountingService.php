@@ -946,4 +946,81 @@ class AccountingService
             return $journalEntry;
         });
     }
+
+    /**
+     * Asiento de la liquidación de producción. Cada línea: ['cuenta' => AccountPlan,
+     * 'monto' => BigDecimal a 2 decimales, 'descripcion' => string]. El debe y el haber
+     * tienen que ser iguales al centavo: si no, no se guarda.
+     */
+    public function generarAsientoLiquidacion(\App\Models\ProductionOrder $orden, string $fecha, string $descripcion, array $debe, array $haber): JournalEntry
+    {
+        $suma = fn (array $lineas) => array_reduce($lineas, fn ($s, $l) => $s->plus($l['monto']), \Brick\Math\BigDecimal::zero());
+        $totalDebe = $suma($debe);
+        $totalHaber = $suma($haber);
+
+        if (! $totalDebe->isEqualTo($totalHaber)) {
+            throw new Exception("Liquidación descuadrada: debe {$totalDebe} y haber {$totalHaber}.");
+        }
+
+        return DB::transaction(function () use ($orden, $fecha, $descripcion, $debe, $haber, $totalDebe) {
+            $asiento = JournalEntry::create([
+                'empresa_id'      => $orden->empresa_id,
+                'fecha'           => $fecha,
+                'descripcion'     => $descripcion,
+                'tipo'            => 'manufactura',
+                'origen'          => 'automatico',
+                'referencia_tipo' => 'production_order',
+                'referencia_id'   => $orden->id,
+                'status'          => 'confirmado',
+                'total_debe'      => (string) $totalDebe,
+                'total_haber'     => (string) $totalDebe,
+                'esta_cuadrado'   => true,
+                'confirmado_por'  => Auth::id(),
+                'confirmado_at'   => now(),
+            ]);
+
+            $n = 1;
+            foreach ([['debe', $debe], ['haber', $haber]] as [$lado, $lineas]) {
+                foreach ($lineas as $l) {
+                    if ($l['monto']->isZero()) {
+                        continue;
+                    }
+                    JournalEntryLine::create([
+                        'journal_entry_id' => $asiento->id,
+                        'account_plan_id'  => $l['cuenta']->id,
+                        'descripcion'      => $l['descripcion'],
+                        'debe'             => $lado === 'debe' ? (string) $l['monto'] : 0,
+                        'haber'            => $lado === 'haber' ? (string) $l['monto'] : 0,
+                        'orden'            => $n++,
+                    ]);
+                }
+            }
+
+            return $asiento;
+        });
+    }
+
+    /**
+     * La cuenta del mapeo para la empresa. Si a la empresa le falta la cuenta del plan
+     * base (Rivet no tenía la 5.1.03 «Costo de mano de obra directa»), se copia del
+     * plan base con su código Supercías y se usa.
+     */
+    public function cuentaConPlanBase(int $empresaId, string $tipoItem, string $tipoMovimiento): AccountPlan
+    {
+        try {
+            return self::getMapeo($empresaId, $tipoItem, $tipoMovimiento);
+        } catch (Exception $e) {
+            $mapa = AccountingMap::withoutGlobalScopes()->whereNull('empresa_id')
+                ->where('tipo_item', $tipoItem)->where('tipo_movimiento', $tipoMovimiento)->first();
+            $base = $mapa ? AccountPlan::withoutGlobalScopes()->whereNull('empresa_id')->find($mapa->account_plan_id) : null;
+            if (! $base) {
+                throw $e;
+            }
+
+            return AccountPlan::withoutGlobalScopes()->where('empresa_id', $empresaId)->where('code', $base->code)->first()
+                ?? tap($base->replicate(), function (AccountPlan $c) use ($empresaId) {
+                    $c->forceFill(['empresa_id' => $empresaId])->save();
+                });
+        }
+    }
 }
