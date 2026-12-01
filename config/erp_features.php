@@ -98,7 +98,6 @@ return [
         'color'       => 'orange',
         'descripcion' => 'Órdenes de producción, planificación y diseño de productos',
         'features' => [
-            'planificacion'        => 'Planificación',
             'produccion_operativa' => 'Producción Operativa',
             'ordenes'              => 'Órdenes de Producción',
             'diseno_productos'     => 'Diseño de Productos',

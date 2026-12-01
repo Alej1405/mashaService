@@ -81,7 +81,7 @@ class ModuleRegistry
                     'ProductDesignResource', 'ProductionOrderResource',
                     'ServiceChargeConfigResource', 'ServiceDesignResource',
                 ],
-                'p' => ['PlanificacionPage', 'ProduccionPage'],
+                'p' => ['ProduccionPage'],
             ],
             'marketing' => [
                 'r' => [

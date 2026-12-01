@@ -15,9 +15,6 @@ use Illuminate\Support\Collection;
  * Un semielaborado marcado «solo bajo pedido» se prepara fresco por toda la demanda,
  * sin contar stock. El costo y los asientos los hace la orden de producción al
  * cerrarse (ProductionOrderObserver); aquí solo se calcula qué y cuánto.
- *
- * El escalado de receta comparte lógica con ProduccionPage::cantNecesariaStock; si se
- * toca uno, revisar el otro.
  */
 class ConsolidacionSemielaborados
 {
