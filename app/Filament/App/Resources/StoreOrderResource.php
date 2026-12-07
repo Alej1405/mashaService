@@ -141,6 +141,7 @@ class StoreOrderResource extends Resource
             ])
             ->actions([
                 ...\App\Filament\Compartido\AccionesDeCobro::todas(),
+                \App\Filament\Compartido\AccionModificarPedido::make(),
                 EditAction::make()->label('Estado'),
             ]);
     }

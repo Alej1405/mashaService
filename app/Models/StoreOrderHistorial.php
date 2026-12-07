@@ -28,6 +28,7 @@ class StoreOrderHistorial extends Model
         'enviado'         => 'Pedido enviado',
         'entregado'       => 'Pedido entregado',
         'cancelado'       => 'Pedido cancelado',
+        'modificado'      => 'Ajustamos tu pedido',
         'facturado'       => 'Agregamos la factura',
         'pago_recibido'   => 'Recibimos tu comprobante de pago',
         'pago_confirmado' => 'Pago confirmado',

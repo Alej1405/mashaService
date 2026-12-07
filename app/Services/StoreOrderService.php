@@ -50,20 +50,12 @@ class StoreOrderService
                     throw new \Exception("Stock insuficiente para: {$product->nombre} (disponible: " . ($product->stock_disponible ?? 0) . ")");
                 }
 
-                // Precio distribuidor si compra la cantidad mínima configurada
-                $cantMinDist    = (int) ($product->cantidad_minima_distribuidor ?? 10);
-                $precioAplicado = ($qty >= $cantMinDist && (float) $product->precio_distribuidor > 0)
-                    ? (float) $product->precio_distribuidor
-                    // El portal cobra lo que muestra: con IVA, del desglose del diseño si lo tiene.
-                    : ($precioDelPortal ? $product->precioPortal() : (float) $product->precio_venta);
+                $precioAplicado = $product->precioPorCantidad($qty, $precioDelPortal);
 
                 $lineTotal  = $precioAplicado * $qty;
                 $subtotal  += $lineTotal;
 
-                // La línea apunta al ítem que se vende: el de su presentación o el primero enlazado.
-                $inventarioId = $product->productPresentation?->inventory_item_id
-                    ?? $product->stockItems()->value('inventory_item_id')
-                    ?? throw new \Exception("{$product->nombre} no tiene inventario enlazado: no se puede pedir todavía.");
+                $inventarioId = $product->inventarioDeVenta();
 
                 $orderItems[] = [
                     'store_product_id'  => $product->id,

@@ -115,6 +115,14 @@ class StoreProduct extends Model
                 ->where('visibilidad', 'exclusivo')->where('customer_id', $cliente->id))));
     }
 
+    /** Lo que la empresa le puede agregar al pedido de un cliente: lo publicado general y sus exclusivos. */
+    public function scopePedibleParaCliente(Builder $query, Customer $cliente): Builder
+    {
+        return $query->where(fn ($q) => $q
+            ->where(fn ($g) => $g->where('publicado', true)->where('visibilidad', 'general'))
+            ->orWhere(fn ($e) => $e->where('visibilidad', 'exclusivo')->where('customer_id', $cliente->id)));
+    }
+
     /** Los productos que son solo de este cliente: lo que ve y pide en su portal. */
     public function scopeExclusivosDe(Builder $query, Customer $cliente): Builder
     {
@@ -136,6 +144,35 @@ class StoreProduct extends Model
     public function productPresentation(): BelongsTo
     {
         return $this->belongsTo(ProductPresentation::class);
+    }
+
+    /**
+     * El precio de una línea de pedido: el de distribuidor si se llega a su cantidad
+     * mínima; si no, el del portal (con IVA) o el de la tienda.
+     */
+    public function precioPorCantidad(float $cantidad, bool $delPortal): float
+    {
+        $minimoDistribuidor = (int) ($this->cantidad_minima_distribuidor ?? 10);
+
+        if ($cantidad >= $minimoDistribuidor && (float) $this->precio_distribuidor > 0) {
+            return (float) $this->precio_distribuidor;
+        }
+
+        return $delPortal ? $this->precioPortal() : (float) $this->precio_venta;
+    }
+
+    /** El ítem de inventario que se vende: el de su presentación o el primero enlazado. */
+    public function inventarioDeVenta(): int
+    {
+        return $this->productPresentation?->inventory_item_id
+            ?? $this->stockItems()->value('inventory_item_id')
+            ?? throw new \Exception("{$this->nombre} no tiene inventario enlazado: no se puede pedir todavía.");
+    }
+
+    /** El pedido mínimo del producto: el lote base de su presentación, o 1. */
+    public function pedidoMinimo(): float
+    {
+        return (float) ($this->productPresentation?->cantidad_minima_produccion ?: 1);
     }
 
     /**

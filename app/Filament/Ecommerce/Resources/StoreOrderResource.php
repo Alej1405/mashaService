@@ -116,6 +116,7 @@ class StoreOrderResource extends Resource
             ])
             ->actions([
                 ...\App\Filament\Compartido\AccionesDeCobro::todas(),
+                \App\Filament\Compartido\AccionModificarPedido::make(),
                 Action::make('aceptar')
                     ->label('Aceptar pedido')->icon('heroicon-o-check-circle')->color('success')
                     ->visible(fn (StoreOrder $r) => in_array($r->estado, ['pendiente', 'pagado'], true))

@@ -2,18 +2,23 @@
 
 namespace App\Modules\Ecommerce\Actions;
 
+use App\Models\ProductPresentation;
 use App\Models\ProductionOrder;
+use App\Models\ProductionOrderLinea;
 use App\Models\StoreOrder;
+use App\Models\StoreOrderItem;
 use App\Shared\Attributes\Documentado;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Se fabrica bajo pedido: el pedido genera UNA orden de producción (PROD-AAAA-#####)
+ * Se fabrica bajo pedido: el pedido genera una orden de producción (PROD-AAAA-#####)
  * en borrador, y cada producto pedido es una línea de esa orden con su cantidad.
+ * Si la orden ya está en marcha, lo nuevo va a otra orden en borrador del mismo
+ * pedido (ver ModificarPedido).
  *
- * Idempotente: una línea del pedido no se agrega dos veces. Un producto sin
- * presentación (sin diseño) no se puede producir y se informa.
+ * Idempotente: una línea del pedido que ya está en alguna orden no se agrega otra
+ * vez. Un producto sin presentación (sin diseño) no se puede producir y se informa.
  */
 #[Documentado(
     grupo: 'Tienda',
@@ -33,9 +38,18 @@ final class GenerarOrdenProduccionPedido
 
         $lineas = [];
         $sinDiseno = [];
+        $enProduccion = ProductionOrderLinea::query()
+            ->whereIn('production_order_id', ProductionOrder::withoutGlobalScopes()->where('store_order_id', $order->id)->select('id'))
+            ->pluck('store_order_item_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
 
         foreach ($order->orderItems as $item) {
             if ($nombres !== null && ! in_array($item->product?->nombre, $nombres, true)) {
+                continue;
+            }
+
+            if (in_array($item->id, $enProduccion, true)) {
                 continue;
             }
 
@@ -54,24 +68,13 @@ final class GenerarOrdenProduccionPedido
 
         $orden = DB::transaction(function () use ($order, $lineas) {
             $orden = ProductionOrder::withoutGlobalScopes()->firstOrCreate(
-                ['store_order_id' => $order->id],
-                [
-                    'empresa_id'         => $order->empresa_id,
-                    'fecha'              => now()->toDateString(),
-                    'cantidad_producida' => 0,
-                    'costo_total'        => 0,
-                    'estado'             => 'borrador',
-                    'notas'              => "Pedido {$order->numero} · " . ($order->customer?->nombre_completo ?? 'Cliente'),
-                ],
+                ['store_order_id' => $order->id, 'estado' => 'borrador'],
+                self::datosDeOrden($order),
             );
 
             foreach ($lineas as [$item, $presentacion]) {
-                $orden->lineas()->firstOrCreate(['store_order_item_id' => $item->id], [
-                    'product_presentation_id' => $presentacion->id,
-                    'inventory_item_id'       => $presentacion->inventory_item_id ?: $item->inventory_item_id,
-                    'descripcion'             => $presentacion->nombre ?: $item->nombre_snapshot,
-                    'cantidad'                => (float) $item->cantidad,
-                ]);
+                $orden->lineas()->firstOrCreate(['store_order_item_id' => $item->id],
+                    self::datosDeLinea($item, $presentacion, (float) $item->cantidad));
             }
 
             // Unidades totales de la orden: la suma de sus líneas.
@@ -81,5 +84,29 @@ final class GenerarOrdenProduccionPedido
         });
 
         return ['ordenes' => collect([$orden]), 'sin_diseno' => $sinDiseno];
+    }
+
+    /** Una línea de la orden: qué presentación se fabrica, para qué ítem y cuánto. */
+    public static function datosDeLinea(StoreOrderItem $item, ProductPresentation $presentacion, float $cantidad): array
+    {
+        return [
+            'product_presentation_id' => $presentacion->id,
+            'inventory_item_id'       => $presentacion->inventory_item_id ?: $item->inventory_item_id,
+            'descripcion'             => $presentacion->nombre ?: $item->nombre_snapshot,
+            'cantidad'                => $cantidad,
+        ];
+    }
+
+    /** Cómo nace una orden de producción del pedido: en borrador, vacía, con fecha de hoy. */
+    public static function datosDeOrden(StoreOrder $order): array
+    {
+        return [
+            'empresa_id'         => $order->empresa_id,
+            'fecha'              => now()->toDateString(),
+            'cantidad_producida' => 0,
+            'costo_total'        => 0,
+            'estado'             => 'borrador',
+            'notas'              => "Pedido {$order->numero} · " . ($order->customer?->nombre_completo ?? 'Cliente'),
+        ];
     }
 }

@@ -134,7 +134,7 @@ class PortalController extends Controller
         // Cada producto se pide a partir de su mínimo (el lote base), no desde 1.
         foreach ($items as $linea) {
             $producto = StoreProduct::withoutGlobalScopes()->with('productPresentation')->find($linea['store_product_id']);
-            $minimo   = (float) ($producto?->productPresentation?->cantidad_minima_produccion ?: 1);
+            $minimo   = $producto?->pedidoMinimo() ?? 1.0;
 
             if ($minimo > 1 && $linea['cantidad'] < $minimo) {
                 $nombre = $producto?->nombre ?? 'un producto';
