@@ -272,6 +272,12 @@ class Empresa extends Model implements HasName
         return $this->hasMany(ProductionOrder::class, 'empresa_id');
     }
 
+    /** Conteos físicos de bodega. */
+    public function conteosInventario(): HasMany
+    {
+        return $this->hasMany(ConteoInventario::class, 'empresa_id');
+    }
+
     /**
      * Relaciones del Módulo de Finanzas
      */

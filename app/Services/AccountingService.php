@@ -327,8 +327,11 @@ class AccountingService
     public static function generarAsientoAjuste(InventoryMovement $movement): JournalEntry
     {
         return DB::transaction(function () use ($movement) {
-            $totalMonto = abs($movement->quantity) * ($movement->unit_price ?? $movement->inventoryItem->purchase_price ?? 0);
-            $esEntrada = $movement->quantity > 0;
+            // El kardex guarda la cantidad siempre en positivo: lo que dice si entra o
+            // sale es el tipo del movimiento, y lo que vale es su total valorado.
+            $totalMonto = abs((float) ($movement->total ?? 0))
+                ?: abs($movement->quantity) * ($movement->unit_price ?? $movement->inventoryItem->purchase_price ?? 0);
+            $esEntrada = $movement->type === 'entrada';
             $tipoMapeo = $esEntrada ? 'ajuste_sobrante' : 'ajuste_inventario';
 
             $entry = JournalEntry::create([
