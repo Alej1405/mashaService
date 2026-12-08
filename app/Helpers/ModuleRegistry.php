@@ -44,10 +44,6 @@ class ModuleRegistry
                     'App\\Filament\\Contabilidad\\Pages\\CierreEjercicio',
                     'App\\Filament\\Contabilidad\\Pages\\ConfiguracionTributaria',
                     'App\\Filament\\Contabilidad\\Pages\\Declaraciones',
-                    'AccountingMapPage', 'EstadoSituacionFinanciera',
-                    'Reports\\BalanceComprobacion', 'Reports\\BalanceGeneral',
-                    'Reports\\EstadoResultados', 'Reports\\FlujoCaja',
-                    'Reports\\InformesIndex', 'Reports\\LibroDiario', 'Reports\\LibroMayor',
                 ],
             ],
             'tesoreria' => [
@@ -55,7 +51,7 @@ class ModuleRegistry
                     'BankAccountResource', 'CashMovementResource', 'CashRegisterResource',
                     'CashSessionResource', 'CreditCardResource', 'DebtResource',
                 ],
-                'p' => ['CajaIndex', 'DebtReportPage'],
+                'p' => [],
             ],
             'compras' => [
                 'r' => ['PurchaseResource', 'SupplierResource'],
@@ -82,7 +78,7 @@ class ModuleRegistry
             ],
             'marketing' => [
                 'r' => ['MailCampaignResource', 'MailingContactResource', 'MailingGroupResource'],
-                'p' => ['MailingDashboard', 'CartaPresentacionPage'],
+                'p' => ['CartaPresentacionPage'],
             ],
             'tienda' => [
                 'r' => [],
@@ -90,7 +86,7 @@ class ModuleRegistry
             ],
             '_core' => [
                 'r' => ['EmpresaUserResource', 'SupportTicketResource'],
-                'p' => ['Dashboard', 'Settings', 'MiChatSoportePage'],
+                'p' => ['MiChatSoportePage'],
             ],
         ];
     }

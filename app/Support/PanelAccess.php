@@ -26,13 +26,11 @@ class PanelAccess
     ];
 
     /**
-     * Metadatos de navegación de los 7 paneles reales (fijos por código Filament).
+     * Metadatos de navegación de los paneles reales (fijos por código Filament).
      * Define etiqueta, ícono y orden del menú de cambio de panel.
      */
     private const NAV = [
         'basic'      => ['label' => 'Inicio',            'icon' => 'heroicon-o-home',             'path' => 'app'],
-        'pro'        => ['label' => 'Panel Pro (ERP)',   'icon' => 'heroicon-o-building-office-2', 'path' => 'pro'],
-        'enterprise' => ['label' => 'Panel Enterprise',  'icon' => 'heroicon-o-star',             'path' => 'enterprise'],
         'cms'        => ['label' => 'Panel CMS',         'icon' => 'heroicon-o-globe-alt',        'path' => 'cms'],
         'ecommerce'  => ['label' => 'Panel Tienda',      'icon' => 'heroicon-o-shopping-bag',     'path' => 'store'],
         'operaciones'=> ['label' => 'Panel Operaciones', 'icon' => 'heroicon-o-cube',             'path' => 'operaciones'],

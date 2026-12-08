@@ -46,47 +46,6 @@ class PlanHelper
         }
     }
 
-    /**
-     * Grupos de navegación del panel App / Pro (orden del sidebar).
-     *
-     * @return \Filament\Navigation\NavigationGroup[]
-     */
-    public static function navigationGroups(): array
-    {
-        return array_map(
-            fn (string $name) => \Filament\Navigation\NavigationGroup::make($name)->collapsible()->collapsed(),
-            [
-                'Ventas',
-                'Producción',
-                'Inventario',
-                'Contabilidad',
-                'Informes',
-                'Configuración',
-            ]
-        );
-    }
-
-    /**
-     * Grupos de navegación del panel Enterprise (incluye grupos exclusivos).
-     *
-     * @return \Filament\Navigation\NavigationGroup[]
-     */
-    public static function enterpriseNavigationGroups(): array
-    {
-        return array_map(
-            fn (string $name) => \Filament\Navigation\NavigationGroup::make($name)->collapsible()->collapsed(),
-            [
-                'Ventas',
-                'Producción',
-                'Inventario',
-                'Contabilidad',
-                'Producto',
-                'Informes',
-                'Configuración',
-            ]
-        );
-    }
-
     /** Cache por request de los módulos de cada panel (key => [module_keys]). */
     private static array $panelModulesCache = [];
 
