@@ -38,7 +38,7 @@ final class ImportarConteo
         $lineas   = [];
 
         foreach (preg_split('/\r\n|\n|\r/', $texto) as $n => $fila) {
-            $c = array_map('trim', str_getcsv($fila, $sep));
+            $c = array_map(fn ($v) => trim((string) $v), str_getcsv($fila, $sep, '"', ''));
             if (count($c) < 2 || $c[0] === '') {
                 continue;
             }

@@ -391,7 +391,7 @@ class InventarioResource extends Resource
                     ->sortable(),
                 Tables\Columns\TextColumn::make('nombre')
                     ->label('Nombre')
-                    ->searchable()
+                    ->searchable(query: fn (Builder $query, string $search): Builder => \App\Helpers\BusquedaPorPalabras::aplicar($query, 'nombre', $search))
                     ->sortable(),
                 Tables\Columns\TextColumn::make('type')
                     ->label('Tipo')

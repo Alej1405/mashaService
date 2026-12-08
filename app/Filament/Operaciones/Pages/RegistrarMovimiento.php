@@ -272,10 +272,8 @@ class RegistrarMovimiento extends Page implements HasForms
             ->success()
             ->send();
 
-        $this->form->fill([
-            'tipo'   => $datos['tipo'],
-            'motivo' => $datos['motivo'],
-            'fecha'  => $datos['fecha'],
-        ]);
+        // Como todo formulario del ERP: al guardar se vuelve. Aquí, al kardex del
+        // ítem, donde se ve el movimiento que se acaba de registrar.
+        $this->redirect(\App\Filament\Operaciones\Resources\InventarioResource::getUrl('view', ['record' => $item]));
     }
 }

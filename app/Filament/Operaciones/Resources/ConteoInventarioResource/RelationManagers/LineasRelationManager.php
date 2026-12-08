@@ -57,7 +57,7 @@ class LineasRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $q) => $q->with('item.purchaseUnit', 'item.measurementUnit', 'unidad', 'conteo', 'movimiento'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('item.purchaseUnit', 'item.measurementUnit', 'unidad', 'conteo', 'movimiento'))
             ->columns([
                 Tables\Columns\TextColumn::make('descripcion')->label('Contado')->wrap()
                     ->description(fn (ConteoInventarioLinea $record) => self::num($record->cantidad) . ' ' . ($record->unidad?->abreviatura ?? '¿unidad?')),
@@ -80,10 +80,10 @@ class LineasRelationManager extends RelationManager
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('estado')->label('Estado')->options(ConteoInventarioLinea::ESTADOS)
-                    ->query(fn (Builder $q, array $data) => filled($data['value'])
-                        ? $q->whereIn('id', $this->getOwnerRecord()->lineas()->with('item', 'unidad', 'conteo', 'movimiento')->get()
+                    ->query(fn (Builder $query, array $data) => filled($data['value'])
+                        ? $query->whereIn('id', $this->getOwnerRecord()->lineas()->with('item', 'unidad', 'conteo', 'movimiento')->get()
                             ->filter(fn ($l) => $l->evaluar()['estado'] === $data['value'])->modelKeys())
-                        : $q),
+                        : $query),
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()->label('Agregar línea'),
