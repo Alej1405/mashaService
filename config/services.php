@@ -62,11 +62,6 @@ return [
 
     // Normaliza unidades y calcula el costo de una receta. El ERP guarda; el
     // servicio procesa.
-    'formulacion' => [
-        'url'   => env('FORMULACION_SERVICIO_URL'),
-        'token' => env('FORMULACION_SERVICIO_TOKEN'),
-    ],
-
     // Costos y PVP (Java, laboratorio): costo por unidad y margen ↔ PVP al diseñar un producto.
     'costos' => [
         'url'   => env('COSTOS_SERVICIO_URL'),

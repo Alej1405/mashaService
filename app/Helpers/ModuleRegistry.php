@@ -33,7 +33,7 @@ class ModuleRegistry
         return [
             'finanzas' => [
                 'r' => [
-                    'AccountPlanResource', 'CostoFijoResource', 'JournalEntryResource',
+                    'AccountPlanResource', 'CostoFijoResource',
                     'App\\Filament\\Contabilidad\\Resources\\PlanDeCuentasResource',
                     'App\\Filament\\Contabilidad\\Resources\\AsientoResource',
                     'App\\Filament\\Contabilidad\\Resources\\RetencionResource',
@@ -58,7 +58,7 @@ class ModuleRegistry
                 'p' => ['CajaIndex', 'DebtReportPage'],
             ],
             'compras' => [
-                'r' => ['ItemRequestResource', 'PurchaseResource', 'SupplierResource'],
+                'r' => ['PurchaseResource', 'SupplierResource'],
                 'p' => [],
             ],
             'inventario' => [
@@ -77,29 +77,15 @@ class ModuleRegistry
                 'p' => [],
             ],
             'produccion' => [
-                'r' => [
-                    'ProductDesignResource', 'ProductionOrderResource',
-                    'ServiceChargeConfigResource', 'ServiceDesignResource',
-                ],
-                'p' => ['ProduccionPage'],
+                'r' => [],
+                'p' => [],
             ],
             'marketing' => [
-                'r' => [
-                    'CmsClientLogoResource', 'CmsFaqResource', 'CmsPostResource',
-                    'CmsServiceResource', 'CmsTeamMemberResource',
-                    'CmsTestimonialResource', 'MailCampaignResource', 'MailTemplateResource',
-                    'MailingContactResource', 'MailingGroupResource',
-                ],
-                'p' => [
-                    'Cms\\CmsAboutPage', 'Cms\\CmsContactPage', 'Cms\\CmsHeroPage',
-                    'Cms\\CmsTerminosPage', 'MailingDashboard', 'CartaPresentacionPage',
-                ],
+                'r' => ['MailCampaignResource', 'MailingContactResource', 'MailingGroupResource'],
+                'p' => ['MailingDashboard', 'CartaPresentacionPage'],
             ],
             'tienda' => [
-                'r' => [
-                    'ServiceContractResource', 'StoreCategoryResource', 'StoreCouponResource',
-                    'StoreOrderResource', 'StoreProductResource',
-                ],
+                'r' => [],
                 'p' => [],
             ],
             '_core' => [

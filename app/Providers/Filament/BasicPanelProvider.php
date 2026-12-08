@@ -78,10 +78,6 @@ class BasicPanelProvider extends PanelProvider
             ->pages([
                 \App\Filament\Basic\Pages\Dashboard::class,
                 \App\Filament\Basic\Pages\MailingDashboard::class,
-                // CMS — secciones únicas
-                \App\Filament\App\Pages\Cms\CmsHeroPage::class,
-                \App\Filament\App\Pages\Cms\CmsAboutPage::class,
-                \App\Filament\App\Pages\Cms\CmsContactPage::class,
                 // Carta de Presentación
                 \App\Filament\App\Pages\CartaPresentacionPage::class,
                 // Soporte

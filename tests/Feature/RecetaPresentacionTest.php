@@ -9,7 +9,6 @@ use App\Models\ProductDesign;
 use App\Models\ProductFormulaLine;
 use App\Models\ProductPresentation;
 use App\Modules\Produccion\Services\RecetaPresentacion;
-use App\Services\ServicioFormulacion;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -173,25 +172,8 @@ class RecetaPresentacionTest extends TestCase
         $this->assertSame(3, ProductFormulaLine::where('product_design_id', $this->diseno->id)->count());
     }
 
-    public function test_el_microservicio_costea_el_liquido_y_la_botella(): void
-    {
-        if (! app(ServicioFormulacion::class)->configurado()) {
-            $this->markTestSkipped('el servicio de formulación no está configurado en este entorno');
-        }
-
-        $r = app(ServicioFormulacion::class)->costear($this->presentacion('Pinteño 750', 750)->fresh());
-
-        $this->assertTrue($r['ok'], $r['error'] ?? '');
-        // Macerado 0,255 l × $20 = 5,10 · azúcar 0,018 kg × $2 = 0,036 · agua 0 · botella 1,50
-        $this->assertEquals(6.636, round($r['costo_unitario'], 4));
-    }
-
     public function test_el_precio_de_compra_se_lleva_a_la_unidad_del_kardex(): void
     {
-        if (! app(ServicioFormulacion::class)->configurado()) {
-            $this->markTestSkipped('el servicio de formulación no está configurado en este entorno');
-        }
-
         // Se usa en ml y el kardex va por litro a $10: el ml vale $0,01, no $10.
         $macerado = InventoryItem::withoutGlobalScopes()->create([
             'empresa_id' => $this->empresa->id, 'nombre' => 'Macerado por litro',
@@ -201,19 +183,5 @@ class RecetaPresentacionTest extends TestCase
             'stock_actual' => 0, 'saldo_valorado' => 0, 'activo' => true,
         ]);
         $this->assertEquals(0.01, $macerado->costoPorUnidadDeUso()->toFloat());
-
-        $p = ProductPresentation::create([
-            'product_design_id' => $this->diseno->id, 'nombre' => 'Solo macerado',
-            'measurement_unit_id' => $this->u['u'], 'activa' => true, 'cantidad_minima_produccion' => 1,
-        ]);
-        ProductFormulaLine::create([
-            'presentation_id' => $p->id, 'inventory_item_id' => $macerado->id,
-            'cantidad' => 255, 'measurement_unit_id' => $this->u['ml'],
-        ]);
-
-        $r = app(ServicioFormulacion::class)->costear($p->fresh());
-
-        $this->assertTrue($r['ok'], $r['error'] ?? '');
-        $this->assertEquals(2.55, round($r['costo_unitario'], 4));   // 255 ml × $0,01
     }
 }
