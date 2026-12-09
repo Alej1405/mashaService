@@ -26,8 +26,8 @@ class User extends Authenticatable implements FilamentUser, HasTenants, HasDefau
     private const ROLE_BASED_PANELS = [
         'cms'         => ['admin_empresa', 'marketing', 'cms_editor'],
         'ecommerce'   => ['admin_empresa', 'ecommerce_manager'],
-        // Operaciones se abre por rol, no por plan: quien trabaja en bodega
-        // entra por lo que hace, no por lo que su empresa contrató.
+        // Operaciones se abre por rol y además por plan: el rol dice quién
+        // entra, plan_panel dice si la empresa lo contrató (ver panelPermitePlan).
         'operaciones' => ['admin_empresa', 'inventario'],
     ];
 
@@ -43,10 +43,22 @@ class User extends Authenticatable implements FilamentUser, HasTenants, HasDefau
      *
      * @return array<int,string>
      */
-    private function plansThatOpenPanel(string $panelId): array
+    private static function plansThatOpenPanel(string $panelId): array
     {
         return \App\Models\Panel::where('key', $panelId)->first()
             ?->servicePlans()->pluck('key')->all() ?? [];
+    }
+
+    /**
+     * ¿El plan de la empresa permite este panel?
+     * Sin planes en plan_panel (cms, ecommerce) el panel va solo por rol.
+     * Con planes (operaciones) el rol no basta: la empresa tiene que haberlo contratado.
+     */
+    public static function panelPermitePlan(string $panelId, ?string $plan): bool
+    {
+        $planKeys = self::plansThatOpenPanel($panelId);
+
+        return $planKeys === [] || in_array($plan, $planKeys, true);
     }
 
     public function getTenants(Panel $panel): Collection
@@ -55,10 +67,11 @@ class User extends Authenticatable implements FilamentUser, HasTenants, HasDefau
 
         // Paneles basados en roles: todas las empresas activas accesibles.
         if (isset(self::ROLE_BASED_PANELS[$panelId])) {
-            if ($this->hasRole('super_admin')) {
-                return Empresa::clientes()->where('activo', true)->get();
-            }
-            return $this->empresasAcceso()->clientes()->where('activo', true)->get();
+            $empresas = $this->hasRole('super_admin')
+                ? Empresa::clientes()->where('activo', true)->get()
+                : $this->empresasAcceso()->clientes()->where('activo', true)->get();
+
+            return $empresas->filter(fn (Empresa $e) => self::panelPermitePlan($panelId, $e->plan))->values();
         }
 
         // Paneles por plan: empresas cuyo plan abre este panel.
@@ -89,6 +102,7 @@ class User extends Authenticatable implements FilamentUser, HasTenants, HasDefau
 
         // Paneles basados en roles (cms, ecommerce)
         if (isset(self::ROLE_BASED_PANELS[$panelId])) {
+            if (! self::panelPermitePlan($panelId, $tenant->plan)) return false;
             if ($this->hasRole('super_admin')) return true;
             return $this->empresasAcceso()->where('empresas.id', $tenant->id)->exists();
         }
@@ -124,11 +138,17 @@ class User extends Authenticatable implements FilamentUser, HasTenants, HasDefau
         // Paneles cms y ecommerce: basado en roles del pivot
         if (isset(self::ROLE_BASED_PANELS[$panelId])) {
             $allowedRoles = self::ROLE_BASED_PANELS[$panelId];
-            return $this->empresasAcceso()
-                ->where('activo', true)
-                ->wherePivotIn('rol', $allowedRoles)
-                ->exists()
-                || $this->empresa()->where('activo', true)->exists();
+            $planKeys = self::plansThatOpenPanel($panelId);
+
+            $acceso = $this->empresasAcceso()->where('activo', true)->wherePivotIn('rol', $allowedRoles);
+            $propia = $this->empresa()->where('activo', true);
+
+            if ($planKeys !== []) {
+                $acceso->whereIn('plan', $planKeys);
+                $propia->whereIn('plan', $planKeys);
+            }
+
+            return $acceso->exists() || $propia->exists();
         }
 
         // Paneles por plan: ¿alguna empresa accesible tiene un plan que abre este panel?

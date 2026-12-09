@@ -37,7 +37,7 @@ final class ModulosGestionablesDelUsuario
 
         $roleBased = User::roleBasedPanels();
         foreach ($roleBased as $key => $roles) {
-            if ($isSuper || in_array($rolName, $roles, true)) {
+            if (($isSuper || in_array($rolName, $roles, true)) && User::panelPermitePlan($key, $empresa->plan)) {
                 $panel = Panel::where('key', $key)->where('activo', true)->first();
                 if ($panel && ! $candidatos->contains('id', $panel->id)) {
                     $candidatos->push($panel);

@@ -312,19 +312,11 @@ class CmsController extends Controller
             $empresa = $this->empresa($slug);
 
             return CmsPost::withoutGlobalScopes()
-                ->select(['id', 'titulo', 'slug', 'imagen', 'contenido', 'publicado_en'])
                 ->where('empresa_id', $empresa->id)
                 ->where('activo', true)
                 ->orderByDesc('publicado_en')
                 ->get()
-                ->map(fn ($p) => [
-                    'id'           => $p->id,
-                    'titulo'       => $p->titulo,
-                    'slug'         => $p->slug,
-                    'imagen'       => $this->imageUrl($p->imagen),
-                    'publicado_en' => $p->publicado_en?->toISOString(),
-                    'extracto'     => mb_substr(strip_tags($p->contenido), 0, 200) . '…',
-                ])->all();
+                ->map(fn ($p) => $this->postEnLista($p))->all();
         });
 
         return response()->json($data);
@@ -335,7 +327,6 @@ class CmsController extends Controller
         $data = $this->cached("cms:{$slug}:post:{$postSlug}", self::TTL, function () use ($slug, $postSlug) {
             $empresa = $this->empresa($slug);
             $post    = CmsPost::withoutGlobalScopes()
-                ->select(['id', 'titulo', 'slug', 'contenido', 'imagen', 'publicado_en'])
                 ->where('empresa_id', $empresa->id)
                 ->where('slug', $postSlug)
                 ->where('activo', true)
@@ -348,6 +339,9 @@ class CmsController extends Controller
                 'contenido'    => $post->contenido,
                 'imagen'       => $this->imageUrl($post->imagen),
                 'publicado_en' => $post->publicado_en?->toISOString(),
+                'serie'        => $post->serie,
+                'resumen'      => $post->resumen,
+                'destacado'    => (bool) $post->destacado,
             ];
         });
 
@@ -440,9 +434,8 @@ class CmsController extends Controller
                     ]),
                 ] : null,
                 'noticias'    => CmsPost::withoutGlobalScopes()
-                    ->select(['id', 'slug', 'titulo', 'imagen', 'contenido', 'publicado_en'])
                     ->where('empresa_id', $id)->where('activo', true)->orderByDesc('publicado_en')->limit(10)
-                    ->get()->map(fn ($p) => ['id' => $p->id, 'slug' => $p->slug, 'titulo' => $p->titulo, 'imagen' => $this->imageUrl($p->imagen), 'publicado_en' => $p->publicado_en?->toISOString(), 'extracto' => mb_substr(strip_tags($p->contenido), 0, 200) . '…'])->all(),
+                    ->get()->map(fn ($p) => $this->postEnLista($p))->all(),
                 'terminos'    => $this->terminosData($id),
             ];
         });
@@ -451,6 +444,22 @@ class CmsController extends Controller
     }
 
     // ── Helpers privados ───────────────────────────────────────────────────
+
+    /** Una publicación en una lista: /posts y la sección noticias de /all. */
+    private function postEnLista(CmsPost $p): array
+    {
+        return [
+            'id'           => $p->id,
+            'titulo'       => $p->titulo,
+            'slug'         => $p->slug,
+            'imagen'       => $this->imageUrl($p->imagen),
+            'publicado_en' => $p->publicado_en?->toISOString(),
+            'extracto'     => mb_substr(strip_tags($p->contenido), 0, 200) . '…',
+            'serie'        => $p->serie,
+            'resumen'      => $p->resumen,
+            'destacado'    => (bool) $p->destacado,
+        ];
+    }
 
     private function buildServices(Empresa $empresa): array
     {
