@@ -12,7 +12,6 @@ use App\Services\GestionSriService;
 use App\Services\ImportadorComprobantesSri;
 use App\Services\MapeoSuperciasService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -77,8 +76,11 @@ class GestionSriTest extends TestCase
         $this->assertContains(7, array_column($periodos, 'mes'));
     }
 
-    public function test_generado_descargado_y_presentado_son_tres_estados_distintos(): void
+    public function test_generado_y_presentado_son_estados_distintos(): void
     {
+        // Antes del vencimiento de julio (24/08): después, generado sin presentar es vencido.
+        $this->travelTo(\Illuminate\Support\Carbon::create(2026, 8, 1));
+
         $declaracion = Declaracion::create([
             'empresa_id' => $this->empresa->id, 'tipo' => 'f104',
             'anio' => 2026, 'mes' => 7, 'estado' => 'listo',
@@ -88,10 +90,8 @@ class GestionSriTest extends TestCase
         $estado = fn () => collect(app(GestionSriService::class)->periodos($this->empresa->id, 24))
             ->firstWhere('mes', 7)['estado']['clave'];
 
+        // El 104 no se descarga (se escribe en el portal): de calculado pasa a presentado.
         $this->assertSame('generado', $estado());
-
-        $declaracion->update(['descargado_en' => now()]);
-        $this->assertSame('descargado', $estado());
 
         $declaracion->update(['presentado_en' => now()]);
         $this->assertSame('presentado', $estado());
@@ -99,26 +99,23 @@ class GestionSriTest extends TestCase
 
     public function test_el_mismo_archivo_importado_dos_veces_no_duplica_el_mes(): void
     {
-        Http::fake([
-            '*/comprobantes/leer' => Http::response([
-                'tipo' => 'recibidos',
-                'comprobantes' => [[
-                    'origen' => 'recibido', 'clave_acceso' => str_repeat('1', 49),
-                    'tipo_comprobante' => '01', 'identificacion' => '0991331859001',
-                    'razon_social' => 'ATIMASA S.A.', 'fecha_emision' => '2026-07-15',
-                    'numero' => '198-052-000241796', 'establecimiento' => '198',
-                    'punto_emision' => '052', 'secuencial' => '000241796',
-                    'base_gravada' => '100.00', 'base_cero' => '0.00',
-                    'iva' => '15.00', 'total' => '115.00', 'desglose' => 'declarado',
-                ]],
-                'periodos' => [], 'avisos' => [],
-            ]),
-        ]);
+        if (! app(\App\Services\ServicioSri::class)->configurado()) {
+            $this->markTestSkipped('el microservicio SRI no está configurado en este entorno');
+        }
+
+        // El listado de recibidos como lo baja el portal: separado por tabulaciones.
+        $contenido = implode("\t", ['RUC_EMISOR', 'RAZON_SOCIAL_EMISOR', 'TIPO_COMPROBANTE', 'SERIE_COMPROBANTE',
+            'CLAVE_ACCESO', 'FECHA_AUTORIZACION', 'FECHA_EMISION', 'IDENTIFICACION_RECEPTOR',
+            'VALOR_SIN_IMPUESTOS', 'IVA', 'IMPORTE_TOTAL']) . "\n"
+            . implode("\t", ['0991331859001', 'ATIMASA S.A.', 'Factura', '198-052-000241796',
+            str_repeat('1', 49), '15/07/2026 10:00:00', '15/07/2026', $this->empresa->numero_identificacion,
+            '100.00', '15.00', '115.00']) . "\n";
 
         $importador = app(ImportadorComprobantesSri::class);
 
-        $primera = $importador->importar($this->empresa->id, 'contenido');
-        $segunda = $importador->importar($this->empresa->id, 'contenido');
+        $primera = $importador->importar($this->empresa->id, $contenido);
+        $segunda = $importador->importar($this->empresa->id, $contenido);
+        $this->assertTrue($primera['ok'], $primera['error'] ?? '');
 
         $this->assertSame(1, $primera['importados']);
         $this->assertSame(0, $segunda['importados'], 'la clave de acceso impide contarlo dos veces');

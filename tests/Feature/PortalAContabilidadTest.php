@@ -520,7 +520,8 @@ class PortalAContabilidadTest extends TestCase
         // El SRI cuenta su IVA: el 104 lo sigue sumando, ahora como personal.
         $despues = app(\App\Services\Formulario104Service::class)->calcular($this->empresa->id, 2026, 9);
         $this->assertEqualsWithDelta($antes, $despues['casilleros']['520'], 0.001);
-        $this->assertEqualsWithDelta(15.0, $despues['casilleros']['520'], 0.001);
+        // El 104 saca el IVA de la base por la tarifa, como el portal: 120 × 15 %.
+        $this->assertEqualsWithDelta(18.0, $despues['casilleros']['520'], 0.001);
         $this->assertTrue(collect($despues['avisos'])->contains(fn ($a) => str_contains($a, 'compras personales')));
 
         // Y en el ATS, para que cuadre con el 104: con su autorización y sustento de crédito tributario.
@@ -540,6 +541,9 @@ class PortalAContabilidadTest extends TestCase
         $this->assertSame('pendiente', $r['estado'] ?? null, $r['error'] ?? '');
 
         // Mes sin declarar: un clic y queda fuera, sin pasar por otra pestaña.
+        $this->actingAs(\App\Models\User::factory()->create(['empresa_id' => $this->empresa->id]));
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('contabilidad'));
+        \Filament\Facades\Filament::setTenant($this->empresa);
         $componente = \Livewire\Livewire::test(\App\Livewire\CompletarFacturas::class)->call('noEsDeLaEmpresa', $r['id']);
 
         $this->assertSame([], $componente->errors()->all(), implode(' ', $componente->errors()->all()));

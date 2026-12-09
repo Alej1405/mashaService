@@ -162,7 +162,7 @@ class ContabilidadTest extends TestCase
     public function test_el_archivo_de_supercias_sale_con_el_codigo_del_catalogo(): void
     {
         $contenido = app(SuperciasService::class)->archivo($this->empresa->id, 2026, 'situacion_financiera');
-        $lineas = array_filter(explode("\n", $contenido));
+        $lineas = array_values(array_filter(preg_split('/\r?\n/', $contenido)));
 
         $this->assertCount(376, $lineas, 'el archivo lleva todas las líneas del catálogo oficial');
         $this->assertMatchesRegularExpression('/^1 \d+\.\d{2}$/', $lineas[0]);

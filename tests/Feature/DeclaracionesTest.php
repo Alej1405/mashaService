@@ -16,7 +16,6 @@ use App\Services\AtsService;
 use App\Services\Formulario104Service;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -236,10 +235,8 @@ class DeclaracionesTest extends TestCase
         $this->assertStringContainsString('08/2026', $avisos->first()->data['title']);
     }
 
-    public function test_el_job_guarda_los_casilleros_aunque_el_microservicio_no_responda(): void
+    public function test_el_104_se_genera_con_sus_casilleros_sin_el_microservicio(): void
     {
-        Http::fake(['*' => Http::response('', 503)]);
-
         $this->venta(1000);
 
         $declaracion = Declaracion::create([
@@ -252,9 +249,8 @@ class DeclaracionesTest extends TestCase
 
         $declaracion->refresh();
 
-        $this->assertSame('error', $declaracion->estado);
-        // Lo importante: el cálculo no se pierde, el contador puede declarar a mano.
+        // El 104 lo calcula el ERP y no necesita XML: queda listo con sus casilleros.
+        $this->assertSame('listo', $declaracion->estado);
         $this->assertEquals(1000, $declaracion->casillero('401'));
-        $this->assertNotEmpty($declaracion->avisos);
     }
 }

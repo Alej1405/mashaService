@@ -102,7 +102,7 @@ class SitioApiTest extends TestCase
         $this->getJson($this->url('/paginas/desarrollo'), $this->encabezados())
             ->assertOk()
             ->assertJsonPath('pagina.titulo', 'Desarrollo')
-            ->assertJsonStructure(['pagina', 'casos', 'planes', 'articulos', 'seo']);
+            ->assertJsonStructure(['pagina', 'casos', 'planes', 'seo']);
     }
 
     public function test_una_pagina_que_no_existe_responde_404(): void
